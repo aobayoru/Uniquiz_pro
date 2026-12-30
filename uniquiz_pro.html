@@ -425,6 +425,15 @@
           </div>
         </div>
 
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">作答方式</label>
+          <select id="config-mode" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+            <option value="continue">接着之前的答案继续（已做过的自动回填）</option>
+            <option value="new">只做还没做过的题</option>
+            <option value="fresh">全部重新作答（忽略历史答案）</option>
+          </select>
+        </div>
+
         <label class="flex items-center gap-2 text-sm cursor-pointer">
           <input type="checkbox" id="config-shuffle" class="rounded text-indigo-600 focus:ring-indigo-500" />
           <span>随机打乱题目顺序</span>
@@ -1091,9 +1100,7 @@
         answers: {},     // qid -> user answer
         submitted: {},   // qid -> boolean (or 'correct'/'wrong' for short)
         shortDrafts: {}, // qid -> text
-        showHint: {},    // qid -> boolean
-        timerSec: 0,
-        timerId: null
+        showHint: {}     // qid -> boolean
       },
       // Notebook (Markdown notes grouped by course)
       notebook: {
@@ -1652,10 +1659,6 @@
     // 6. Navigation & View Rendering
     // =========================================================
     function navigate(view) {
-      if (state.quiz.timerId) {
-        clearInterval(state.quiz.timerId);
-        state.quiz.timerId = null;
-      }
       if (state.view === 'notebook' && view !== 'notebook') flushNotebookDraft();
       state.view = view;
       toggleSidebar(false);
@@ -1686,7 +1689,7 @@
       else if (view === 'wrongbook') renderWrongBook();
       else if (view === 'bank') renderBank();
       else if (view === 'notebook') renderNotebook();
-      else if (view === 'quiz') { startQuizTimer(); renderQuizView(); }
+      else if (view === 'quiz') renderQuizView();
 
       // 视图切换的丝滑淡入上浮
       const main = document.getElementById('main-content');
@@ -1827,7 +1830,7 @@
             <div class="min-w-0">
               <div class="text-xs font-medium text-white/80 flex items-center gap-1.5"><i data-lucide="bookmark-check" class="w-3.5 h-3.5"></i> 上次未完成的刷题</div>
               <div class="font-semibold text-base truncate mt-1">${escapeHtml(savedSession.title || '沉浸式刷题')}</div>
-              <div class="text-xs text-white/80 mt-1">进行到第 ${savedSession.index + 1} / ${savedSession.questions.length} 题 · 用时 ${formatTime(savedSession.timerSec || 0)}</div>
+              <div class="text-xs text-white/80 mt-1">进行到第 ${savedSession.index + 1} / ${savedSession.questions.length} 题 · 已作答 ${Object.keys(savedSession.submitted || {}).length} 题</div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button onclick="discardQuizSession()" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-white/15 hover:bg-white/25 text-white">放弃</button>
@@ -2237,11 +2240,18 @@
     }
 
     // ----------------- Quiz Config & Launch -----------------
+    // 这道题以前是否作答过（用于「只做没做过的题」以及作答回填）
+    function hasBeenAnswered(qid) {
+      const p = state.progressMap[qid];
+      return !!(p && p.attempts > 0 && p.lastUserAnswer !== null && p.lastUserAnswer !== undefined);
+    }
+
     function openQuizConfig(subject, chapter) {
       const qs = state.questions.filter(q => q.subject === subject && q.chapter === chapter);
       state.pendingQuizQuestions = qs;
       state.pendingQuizTitle = `${chapter}`;
-      document.getElementById('quiz-config-target').textContent = `${subject} / ${chapter}（共 ${qs.length} 题）`;
+      const untouched = qs.filter(q => !hasBeenAnswered(q.id)).length;
+      document.getElementById('quiz-config-target').textContent = `${subject} / ${chapter}（共 ${qs.length} 题 · 没做过 ${untouched} 题）`;
       openModal('quiz-config-modal');
     }
 
@@ -2249,10 +2259,12 @@
       const diff = document.getElementById('config-difficulty').value;
       const type = document.getElementById('config-type').value;
       const shuffle = document.getElementById('config-shuffle').checked;
+      const mode = document.getElementById('config-mode').value; // continue | new | fresh
 
       let pool = [...state.pendingQuizQuestions];
       if (diff !== 'all') pool = pool.filter(q => String(q.difficulty) === diff);
       if (type !== 'all') pool = pool.filter(q => q.type === type);
+      if (mode === 'new') pool = pool.filter(q => !hasBeenAnswered(q.id));
       if (shuffle) {
         for (let i = pool.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -2260,33 +2272,41 @@
         }
       }
       if (pool.length === 0) {
-        showToast('当前筛选条件下没有题目', 'error');
+        showToast(mode === 'new' ? '没有「还没做过」的题了，可以改成「接着之前的答案继续」' : '当前筛选条件下没有题目', 'error');
         return;
       }
       closeModal('quiz-config-modal');
-      startQuizSession(state.pendingQuizTitle, pool);
+      startQuizSession(state.pendingQuizTitle, pool, { prefill: mode !== 'fresh' });
     }
 
-    function startQuizSession(title, questions) {
+    // 作业模式：以前做过的答案直接回填，不用再填一遍；并落在第一道没做过的题上
+    // （错题重刷要重新作答，传 { prefill: false }）
+    function startQuizSession(title, questions, { prefill = true } = {}) {
+      const answers = {};
+      const submitted = {};
+      if (prefill) {
+        questions.forEach(q => {
+          const p = state.progressMap[q.id];
+          if (p && p.attempts > 0 && p.lastUserAnswer !== null && p.lastUserAnswer !== undefined) {
+            answers[q.id] = p.lastUserAnswer;
+            submitted[q.id] = true;
+          }
+        });
+      }
+      let startIndex = prefill ? questions.findIndex(q => !submitted[q.id]) : 0;
+      if (startIndex < 0) startIndex = 0; // 全都做过了 → 从第一题开始看
+
       state.quiz = {
         title,
         questions,
-        index: 0,
-        answers: {},
-        submitted: {},
+        index: startIndex,
+        answers,
+        submitted,
         shortDrafts: {},
-        showHint: {},
-        timerSec: 0,
-        timerId: null
+        showHint: {}
       };
       saveQuizSession();
       navigate('quiz');
-    }
-
-    function formatTime(sec) {
-      const m = String(Math.floor(sec / 60)).padStart(2, '0');
-      const s = String(sec % 60).padStart(2, '0');
-      return `${m}:${s}`;
     }
 
     // ------- 刷题会话持久化（关闭浏览器后可继续） -------
@@ -2306,7 +2326,6 @@
         submitted: qz.submitted,
         shortDrafts: qz.shortDrafts,
         showHint: qz.showHint,
-        timerSec: qz.timerSec,
         updatedAt: Date.now()
       };
       state.quizSnapshot = snap; // 供 readQuizSession 同步读取
@@ -2337,18 +2356,8 @@
         answers: s.answers || {},
         submitted: s.submitted || {},
         shortDrafts: s.shortDrafts || {},
-        showHint: s.showHint || {},
-        timerSec: s.timerSec || 0
+        showHint: s.showHint || {}
       };
-    }
-
-    function startQuizTimer() {
-      if (state.quiz.timerId) return;
-      state.quiz.timerId = setInterval(() => {
-        state.quiz.timerSec++;
-        const el = document.getElementById('quiz-timer');
-        if (el) el.textContent = formatTime(state.quiz.timerSec);
-      }, 1000);
     }
 
     // 主动「退出」：保留进度，回总览后可继续
@@ -2367,7 +2376,7 @@
     function resumeQuizSession() {
       const s = readQuizSession();
       if (!s) { showToast('没有可继续的刷题记录', 'info'); return; }
-      state.quiz = { ...s, timerId: null };
+      state.quiz = { ...s };
       navigate('quiz');
     }
 
@@ -2427,7 +2436,6 @@
 
       const headerActions = document.getElementById('header-actions');
       headerActions.innerHTML = `
-        <span id="quiz-timer" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${formatTime(qz.timerSec)}</span>
         <button onclick="exitQuiz()" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">退出</button>
       `;
 
@@ -2761,7 +2769,7 @@
 
     function practiceWrongItems() {
       if (!window._currentWrongItems || window._currentWrongItems.length === 0) return;
-      startQuizSession('错题重刷', [...window._currentWrongItems]);
+      startQuizSession('错题重刷', [...window._currentWrongItems], { prefill: false });
     }
 
     async function toggleMastered(qid) {
