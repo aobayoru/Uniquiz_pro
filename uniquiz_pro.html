@@ -516,6 +516,15 @@
         </details>
       </div>
       <p id="sync-modal-status" class="text-xs text-slate-400 dark:text-slate-500"></p>
+
+      <div class="border-t border-slate-200 dark:border-slate-800 pt-3">
+        <button onclick="toggleSyncDiag()" class="w-full flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+          <span class="flex items-center gap-1.5"><i data-lucide="activity" class="w-3.5 h-3.5"></i>同步诊断</span>
+          <i data-lucide="chevron-down" id="sync-diag-caret" class="w-4 h-4 transition-transform duration-200"></i>
+        </button>
+        <div id="sync-diag" class="hidden mt-3"></div>
+      </div>
+
       <div class="flex items-center justify-between gap-2 pt-1">
         <button onclick="clearSyncSettings()" class="px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">清除配置</button>
         <div class="flex gap-2">
@@ -538,7 +547,7 @@
     // 1. IndexedDB Persistence Layer
     // =========================================================
     const DB_NAME = 'UniQuizProDB';
-    const DB_STORES = ['questions', 'progress', 'history', 'meta', 'notes'];
+    const DB_STORES = ['questions', 'progress', 'meta', 'notes'];
     let db = null;
 
     function openDB(version) {
@@ -554,9 +563,6 @@
           if (!database.objectStoreNames.contains('progress')) {
             // keyPath: question id -> { id, attempts, wrongCount, lastWrongAt, lastUserAnswer, mastered, bookmarked, note, lastCorrect }
             database.createObjectStore('progress', { keyPath: 'id' });
-          }
-          if (!database.objectStoreNames.contains('history')) {
-            database.createObjectStore('history', { keyPath: 'id', autoIncrement: true });
           }
           if (!database.objectStoreNames.contains('meta')) {
             database.createObjectStore('meta', { keyPath: 'key' });
@@ -613,7 +619,7 @@
     }
 
     // ---------- Sync-aware wrappers（全应用统一走这里）----------
-    // 这些 store 需要与云端同步；history 仅本地使用。
+    // 这些 store 需要与云端同步
     const SYNCED_STORES = new Set(['questions', 'progress', 'meta', 'notes']);
     const keyPathOf = (storeName) => (storeName === 'meta' ? 'key' : 'id');
 
@@ -864,8 +870,10 @@
         }
         try {
           const kp = keyPathOf(store);
+          const seen = new Set();
           for (const row of (data || [])) {
             if (store === 'meta' && row[kp] === 'theme') continue; // 主题偏好不同步
+            seen.add(row[kp]);
             const local = await idbGetRaw(store, row[kp]);
             const remoteTime = Date.parse(row.updated_at) || 0;
             const localTime = local ? (Date.parse(local.updated_at) || 0) : -1;
@@ -876,15 +884,20 @@
               scheduleCloudUpsert(store, local);
             }
           }
+          // 云端还没有的本地记录（首次接通云端、或在另一台设备新导入的题库）→ 反向补齐上去
+          for (const rec of await idbGetAll(store)) {
+            if (store === 'meta' && rec[kp] === 'theme') continue;
+            if (!seen.has(rec[kp])) scheduleCloudUpsert(store, rec);
+          }
         } catch (e) {
           console.warn('[cloud] 合并失败', store, e);
           failedStore = true;
         }
       }
       if (changed) await loadAllData();
-      await flushNow();
       if (failedStore) setSyncState('offline');
-      else if (syncState !== 'offline') setSyncState('synced');
+      else if (syncState !== 'offline') { lastSyncAt = new Date(); setSyncState('synced'); }
+      await flushNow();
     }
 
     async function manualSync() {
@@ -897,6 +910,7 @@
       await flushNow();
       await loadAllData();
       if (state.view !== 'quiz') navigate(state.view);
+      if (syncDiagOpen) runSyncDiagnostics();
       if (syncState === 'synced') showToast('已与云端同步', 'success');
     }
 
@@ -914,6 +928,7 @@
           : '当前状态：本地模式（尚未输入同步码）';
       }
       openModal('sync-modal');
+      if (syncDiagOpen) runSyncDiagnostics();
       setTimeout(() => { const i = document.getElementById('sync-code-input'); if (i) i.focus(); }, 60);
     }
 
@@ -936,6 +951,7 @@
       await flushNow();
       await loadAllData();
       if (state.view !== 'quiz') navigate(state.view);
+      if (syncDiagOpen) runSyncDiagnostics();
       showToast(syncState === 'synced' ? '已连接并同步' : '已保存，联网后将自动同步', syncState === 'synced' ? 'success' : 'info');
     }
 
@@ -949,7 +965,99 @@
       showToast('已清除云端配置，回到本地模式', 'info');
     }
 
-    // 网络恢复 / 页面重新可见时自动补同步
+    // ------- 同步诊断：逐表对比「本地 / 云端」行数与状态 -------
+    let syncDiagOpen = false;
+    function toggleSyncDiag() {
+      syncDiagOpen = !syncDiagOpen;
+      const box = document.getElementById('sync-diag');
+      const caret = document.getElementById('sync-diag-caret');
+      if (box) box.classList.toggle('hidden', !syncDiagOpen);
+      if (caret) caret.style.transform = syncDiagOpen ? 'rotate(180deg)' : '';
+      if (syncDiagOpen) runSyncDiagnostics();
+    }
+
+    async function runSyncDiagnostics() {
+      const box = document.getElementById('sync-diag');
+      if (!box) return;
+      box.innerHTML = '<div class="text-xs text-slate-400">检测中…</div>';
+      const labels = { questions: '题库', progress: '进度 / 错题本', meta: '课程结构', notes: '笔记本' };
+      const rows = [];
+      for (const store of Object.keys(CLOUD_TABLES)) {
+        let local = 0, tombstones = 0;
+        try {
+          const raw = await idbGetAllRaw(store);
+          local = raw.filter(r => !r.deleted).length;
+          tombstones = raw.length - local;
+        } catch (e) { /* 读本地失败按 0 计 */ }
+
+        let cloud = '—', note = '未启用', cls = 'text-slate-400';
+        if (cloudReady) {
+          // 每次真的去查一次云端：重跑建表 SQL 后能被重新认出来，不再吃内存里缓存的「缺表」结论
+          try {
+            const res = await cloudClient.from(CLOUD_TABLES[store]).select('*', { count: 'exact', head: true });
+            if (res.error) throw res.error;
+            cloud = String(typeof res.count === 'number' ? res.count : 0);
+            note = '正常'; cls = 'text-emerald-500';
+            disabledStores.delete(store);
+          } catch (e) {
+            if (isMissingTableError(e)) { disabledStores.add(store); note = '云端缺表'; cls = 'text-amber-500'; }
+            else { note = '读取失败'; cls = 'text-rose-500'; }
+          }
+        }
+        rows.push({ label: labels[store] || store, local, tombstones, cloud, note, cls });
+      }
+
+      const stateText = cloudReady
+        ? (syncState === 'offline' ? '离线（会自动重试）' : '已连接云端')
+        : '本地模式';
+      const stateCls = cloudReady ? (syncState === 'offline' ? 'text-amber-500' : 'text-emerald-500') : 'text-slate-400';
+      const host = (activeCloud.url || '').replace(/^https?:\/\//, '') || '未配置';
+
+      box.innerHTML = `
+        <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <table class="w-full text-[11px]">
+            <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-400">
+              <tr>
+                <th class="text-left font-medium px-2.5 py-1.5">数据</th>
+                <th class="text-right font-medium px-2 py-1.5">本地</th>
+                <th class="text-right font-medium px-2 py-1.5">云端</th>
+                <th class="text-right font-medium px-2.5 py-1.5">状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr class="border-t border-slate-100 dark:border-slate-800">
+                  <td class="px-2.5 py-1.5 text-slate-600 dark:text-slate-300">${r.label}${r.tombstones ? `<span class="text-slate-400"> (墓碑 ${r.tombstones})</span>` : ''}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">${r.local}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">${r.cloud}</td>
+                  <td class="px-2.5 py-1.5 text-right font-medium ${r.cls}">${r.note}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="mt-2 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <div class="flex justify-between gap-2"><span>连接状态</span><span class="font-medium ${stateCls}">${stateText}</span></div>
+          <div class="flex justify-between gap-2"><span>最后同步</span><span>${lastSyncAt ? lastSyncAt.toLocaleTimeString('zh-CN') : '—'}</span></div>
+          <div class="flex justify-between gap-2"><span>待推送</span><span>${pendingUpserts.size} 条</span></div>
+          <div class="flex justify-between gap-2"><span>项目地址</span><span class="truncate max-w-[11rem]" title="${escapeAttr(activeCloud.url || '')}">${escapeHtml(host)}</span></div>
+          <div class="flex justify-between gap-2"><span>同步码</span><span class="truncate max-w-[11rem]">${activeCloud.syncKey ? escapeHtml(maskSecret(activeCloud.syncKey)) : '未设置'}</span></div>
+        </div>
+        <div class="flex items-center gap-2 mt-2.5">
+          <button onclick="runSyncDiagnostics()" class="px-3 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">重新检测</button>
+          <button onclick="manualSync()" class="px-3 py-1.5 rounded-lg text-[11px] font-medium border border-indigo-200 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10">立即同步</button>
+        </div>
+        ${rows.some(r => r.note === '云端缺表') ? '<div class="mt-2 text-[11px] text-amber-600 dark:text-amber-400 leading-relaxed">有表在云端不存在：到 Supabase → SQL Editor 重跑 supabase_setup.sql（4 处同步密钥要替换一致），再点「重新检测」。</div>' : ''}
+        ${rows.some(r => r.note === '读取失败') ? '<div class="mt-2 text-[11px] text-rose-600 dark:text-rose-400 leading-relaxed">读取失败通常是同步码与建表 SQL 里的密钥不一致（RLS 会拒绝），或网络不通。</div>' : ''}
+      `;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function maskSecret(s) {
+      if (s.length <= 4) return '••••';
+      return s.slice(0, 2) + '••••' + s.slice(-2);
+    }
+
+
     window.addEventListener('online', () => { if (cloudReady) flushNow(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || !cloudReady) return;
@@ -969,8 +1077,8 @@
       view: 'dashboard', // 'dashboard' | 'wrongbook' | 'bank' | 'quiz'
       questions: [],
       progressMap: {},
-      history: [],
       notes: [],
+      quizSnapshot: null, // 上次未做完的刷题快照（存 meta，跟随云端同步）
       theme: 'light',
       taxonomy: { subjects: [] }, // 用户自定义课程/章节结构
       pendingQuizQuestions: [],
@@ -1459,8 +1567,10 @@
       const progressList = await idbGetAll('progress');
       state.progressMap = {};
       progressList.forEach(p => { state.progressMap[p.id] = p; });
-      state.history = await idbGetAll('history');
       state.notes = await idbGetAll('notes');
+      const sessionRec = await idbGetRaw('meta', 'quizSession');
+      // 墓碑（deleted=true）里仍保留旧 value，必须一起判断
+      state.quizSnapshot = (sessionRec && !sessionRec.deleted && sessionRec.value && Array.isArray(sessionRec.value.ids)) ? sessionRec.value : null;
       try {
         const z = parseFloat(localStorage.getItem('uq-nb-zoom'));
         if (Number.isFinite(z)) state.notebook.zoom = z;
@@ -1569,7 +1679,8 @@
       document.getElementById('header-actions').innerHTML = '';
 
       // 笔记本自带内部滚动区，页面本身不再上下滑动
-      document.getElementById('main-content').classList.toggle('overflow-hidden', view === 'notebook');
+      // （必须用内联样式：main 自带的 overflow-y-auto 在 Tailwind 里排在 overflow-hidden 之后，类名改不动）
+      document.getElementById('main-content').style.overflowY = view === 'notebook' ? 'hidden' : '';
 
       if (view === 'dashboard') renderDashboard();
       else if (view === 'wrongbook') renderWrongBook();
@@ -2179,25 +2290,27 @@
     }
 
     // ------- 刷题会话持久化（关闭浏览器后可继续） -------
-    const QUIZ_SESSION_KEY = 'uq_quiz_session';
+    // 会话快照存在 meta 存储里（key = 'quizSession'），因此会跟随云端同步，
+    // 电脑上没做完的练习，iPad 打开首页也能接着做。
+    const QUIZ_SESSION_KEY = 'quizSession';
     let _quizSaveTimer = null;
 
     function saveQuizSession() {
       const qz = state.quiz;
       if (!qz || !qz.questions || qz.questions.length === 0) return;
-      try {
-        localStorage.setItem(QUIZ_SESSION_KEY, JSON.stringify({
-          title: qz.title,
-          ids: qz.questions.map(q => q.id),
-          index: qz.index,
-          answers: qz.answers,
-          submitted: qz.submitted,
-          shortDrafts: qz.shortDrafts,
-          showHint: qz.showHint,
-          timerSec: qz.timerSec,
-          updatedAt: Date.now()
-        }));
-      } catch (e) { /* 写入失败（如空间不足）忽略 */ }
+      const snap = {
+        title: qz.title,
+        ids: qz.questions.map(q => q.id),
+        index: qz.index,
+        answers: qz.answers,
+        submitted: qz.submitted,
+        shortDrafts: qz.shortDrafts,
+        showHint: qz.showHint,
+        timerSec: qz.timerSec,
+        updatedAt: Date.now()
+      };
+      state.quizSnapshot = snap; // 供 readQuizSession 同步读取
+      idbPut('meta', { key: QUIZ_SESSION_KEY, value: snap }).catch(() => { /* 写入失败忽略 */ });
     }
 
     function scheduleSaveQuizSession() {
@@ -2206,30 +2319,27 @@
     }
 
     function clearQuizSession() {
-      try { localStorage.removeItem(QUIZ_SESSION_KEY); } catch (e) { /* 忽略 */ }
+      state.quizSnapshot = null;
+      idbDelete('meta', QUIZ_SESSION_KEY).catch(() => { /* 忽略 */ });
     }
 
-    // 读取本地保存的会话；仅保留仍存在的题目，题目被删光则视为无会话
+    // 读取快照；仅保留仍存在的题目，题目被删光则视为无会话
     function readQuizSession() {
-      try {
-        const raw = localStorage.getItem(QUIZ_SESSION_KEY);
-        if (!raw) return null;
-        const s = JSON.parse(raw);
-        if (!s || !Array.isArray(s.ids) || s.ids.length === 0) return null;
-        const byId = new Map(state.questions.map(q => [q.id, q]));
-        const questions = s.ids.map(id => byId.get(id)).filter(Boolean);
-        if (questions.length === 0) return null;
-        return {
-          title: s.title,
-          questions,
-          index: Math.min(s.index || 0, questions.length - 1),
-          answers: s.answers || {},
-          submitted: s.submitted || {},
-          shortDrafts: s.shortDrafts || {},
-          showHint: s.showHint || {},
-          timerSec: s.timerSec || 0
-        };
-      } catch (e) { return null; }
+      const s = state.quizSnapshot;
+      if (!s || !Array.isArray(s.ids) || s.ids.length === 0) return null;
+      const byId = new Map(state.questions.map(q => [q.id, q]));
+      const questions = s.ids.map(id => byId.get(id)).filter(Boolean);
+      if (questions.length === 0) return null;
+      return {
+        title: s.title,
+        questions,
+        index: Math.min(s.index || 0, questions.length - 1),
+        answers: s.answers || {},
+        submitted: s.submitted || {},
+        shortDrafts: s.shortDrafts || {},
+        showHint: s.showHint || {},
+        timerSec: s.timerSec || 0
+      };
     }
 
     function startQuizTimer() {
@@ -3304,8 +3414,7 @@
         taxonomy: state.taxonomy,
         questions: await idbGetAll('questions'),
         progress: await idbGetAll('progress'),
-        notes: await idbGetAll('notes'),
-        history: await idbGetAll('history')
+        notes: await idbGetAll('notes')
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -3330,7 +3439,6 @@
           await idbClear('questions');
           await idbClear('progress');
           await idbClear('notes');
-          await idbClear('history');
         }
         for (const q of data.questions) await idbPut('questions', q);
         for (const p of (data.progress || [])) await idbPut('progress', p);
