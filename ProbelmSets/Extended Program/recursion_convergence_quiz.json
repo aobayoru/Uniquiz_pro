@@ -1,0 +1,914 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "subject": "Calculus / Mathematical Analysis",
+    "chapter": "Recursion & Sequence Convergence (递归数列与收敛性)",
+    "author": "AI Generator",
+    "createdAt": "2026-12-30"
+  },
+  "questions": [
+    {
+      "id": "m-rec-001",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "递归数列",
+        "基础计算"
+      ],
+      "question": "已知递归数列满足 $a_1 = 2$，$a_{n+1} = 3a_n - 1$（$n \\ge 1$），则 $a_3$ 的值是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$5$"
+        },
+        {
+          "key": "B",
+          "text": "$14$"
+        },
+        {
+          "key": "C",
+          "text": "$15$"
+        },
+        {
+          "key": "D",
+          "text": "$17$"
+        }
+      ],
+      "answer": "B",
+      "hint": "依次代入递推公式计算 $a_2$ 和 $a_3$。",
+      "explanation": "由递推式：$a_2 = 3a_1 - 1 = 3(2) - 1 = 5$；$a_3 = 3a_2 - 1 = 3(5) - 1 = 14$。故选 B。"
+    },
+    {
+      "id": "m-rec-002",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "不动点",
+        "极限计算"
+      ],
+      "question": "若递归数列 $a_{n+1} = \\frac{1}{2}\\left(a_n + \\frac{4}{a_n}\\right)$（$a_1 > 0$）**已经确认收敛**于正实数 $L$，则 $L$ 的值为？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$1$"
+        },
+        {
+          "key": "B",
+          "text": "$2$"
+        },
+        {
+          "key": "C",
+          "text": "$4$"
+        },
+        {
+          "key": "D",
+          "text": "$\\sqrt{2}$"
+        }
+      ],
+      "answer": "B",
+      "hint": "对递推式两边同时取 $n \\to \\infty$ 的极限，令 $\\lim a_{n+1} = \\lim a_n = L$。",
+      "explanation": "两边取极限得 $L = \\frac{1}{2}\\left(L + \\frac{4}{L}\\right)$，整理得 $2L = L + \\frac{4}{L} \\implies L^2 = 4$。因 $a_n > 0$ 且收敛于正实数，故 $L = 2$。"
+    },
+    {
+      "id": "m-rec-003",
+      "type": "boolean",
+      "difficulty": 1,
+      "tags": [
+        "常见误区",
+        "收敛性前提"
+      ],
+      "question": "判断正误：只要递推式 $a_{n+1} = f(a_n)$ 对应的不动点方程 $L = f(L)$ 有实数解 $L$，该递归数列就一定收敛于 $L$。",
+      "answer": false,
+      "hint": "想想最简单的反例：$a_{n+1} = 2a_n$，$a_1 = 1$。",
+      "explanation": "错误！不动点方程 $L = f(L)$ 只是**假设数列已经收敛**时求极限的必要条件，并不能证明数列真的收敛。反例：$a_{n+1} = 2a_n$（$a_1 = 1$），方程 $L = 2L$ 有解 $L = 0$，但数列 $1, 2, 4, 8, \\dots$ 显然发散到 $+\\infty$。"
+    },
+    {
+      "id": "m-rec-004",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "单调有界定理",
+        "MCT"
+      ],
+      "question": "根据**单调有界收敛定理（Monotone Convergence Theorem, MCT）**，下列哪一条件**不能**推出数列 $\\{a_n\\}$ 收敛？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$\\{a_n\\}$ 单调递增且有上界"
+        },
+        {
+          "key": "B",
+          "text": "$\\{a_n\\}$ 单调递减且有下界"
+        },
+        {
+          "key": "C",
+          "text": "$\\{a_n\\}$ 单调递增且有下界"
+        },
+        {
+          "key": "D",
+          "text": "$\\{a_n\\}$ 从某一项 $N$ 开始单调递减且有下界"
+        }
+      ],
+      "answer": "C",
+      "hint": "想想数列 $a_n = n$ 满足哪一个选项，但它收敛吗？",
+      "explanation": "C 不能推出收敛。例如 $a_n = n$ 单调递增且有下界 $1$，但它无上界，发散到 $+\\infty$。A、B 是 MCT 的标准形式；D 去掉前有限项不改变收敛性，同样成立。"
+    },
+    {
+      "id": "m-rec-005",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "极限基本性质",
+        "平移不变性"
+      ],
+      "question": "已知数列 $\\{a_n\\}$ 收敛于 $L$，则下列哪项说法是**错误**的？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$\\lim_{n \\to \\infty} a_{n+1} = L$"
+        },
+        {
+          "key": "B",
+          "text": "$\\lim_{n \\to \\infty} a_{n+2026} = L$"
+        },
+        {
+          "key": "C",
+          "text": "数列 $\\{a_n\\}$ 一定有界"
+        },
+        {
+          "key": "D",
+          "text": "数列 $\\{a_n\\}$ 一定从某一项开始单调"
+        }
+      ],
+      "answer": "D",
+      "hint": "考虑交错震荡收敛的数列，例如 $a_n = \\frac{(-1)^n}{n}$。",
+      "explanation": "D 错误。收敛数列不一定单调，甚至不一定最终单调，典型反例是 $a_n = \\frac{(-1)^n}{n}$，它收敛于 $0$ 但永远在正负之间震荡。A、B 为子列/平移不变性；C 为收敛必有界，均正确。"
+    },
+    {
+      "id": "m-rec-006",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "不动点",
+        "极限计算"
+      ],
+      "question": "已知数列 $a_1 = 1$，$a_{n+1} = \\sqrt{2 + a_n}$ 收敛，其极限 $L$ 为？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$1$"
+        },
+        {
+          "key": "B",
+          "text": "$2$"
+        },
+        {
+          "key": "C",
+          "text": "$-1$"
+        },
+        {
+          "key": "D",
+          "text": "$\\sqrt{2}$"
+        }
+      ],
+      "answer": "B",
+      "hint": "解方程 $L = \\sqrt{2 + L}$，并注意 $a_n > 0 \\implies L \\ge 0$。",
+      "explanation": "两边取极限得 $L = \\sqrt{2 + L}$，平方得 $L^2 - L - 2 = 0 \\implies (L-2)(L+1) = 0$。因为各项均为正数，极限 $L \\ge 0$，舍去负根 $-1$，得 $L = 2$。"
+    },
+    {
+      "id": "m-rec-007",
+      "type": "boolean",
+      "difficulty": 1,
+      "tags": [
+        "有界性",
+        "收敛性"
+      ],
+      "question": "判断正误：如果一个数列 $\\{a_n\\}$ 有界，那么它一定收敛。",
+      "answer": false,
+      "hint": "考虑 $a_n = (-1)^n$。",
+      "explanation": "错误。有界只是收敛的必要条件，不是充分条件。反例 $a_n = (-1)^n$ 满足 $|a_n| \\le 1$（有界），但在 $1$ 和 $-1$ 之间震荡，不收敛。"
+    },
+    {
+      "id": "m-rec-008",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "子列",
+        "奇偶子列"
+      ],
+      "question": "数列 $\\{a_n\\}$ 收敛于 $L$ 的**充分必要条件**是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "仅偶子列 $\\{a_{2n}\\}$ 收敛于 $L$"
+        },
+        {
+          "key": "B",
+          "text": "奇子列 $\\{a_{2n-1}\\}$ 和偶子列 $\\{a_{2n}\\}$ 都收敛"
+        },
+        {
+          "key": "C",
+          "text": "奇子列 $\\{a_{2n-1}\\}$ 和偶子列 $\\{a_{2n}\\}$ 都收敛，且极限**相等**都等于 $L$"
+        },
+        {
+          "key": "D",
+          "text": "$\\lim_{n \\to \\infty} (a_{n+1} - a_n) = 0$"
+        }
+      ],
+      "answer": "C",
+      "hint": "注意 B 漏掉了“极限相等”的条件（如 $(-1)^n$）；D 想想调和级数的前 $n$ 项和。",
+      "explanation": "奇子列和偶子列共同覆盖了所有项，因此 $\\{a_n\\}$ 收敛于 $L$ 当且仅当 $\\{a_{2n-1}\\}$ 和 $\\{a_{2n}\\}$ 都收敛于同一个值 $L$。B 中反例为 $a_n = (-1)^n$；D 中反例为 $a_n = \\sum_{k=1}^n \\frac{1}{k}$ 或 $a_n = \\ln n$。"
+    },
+    {
+      "id": "m-rec-009",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "单调性判断",
+        "函数性质"
+      ],
+      "question": "对于由 $a_{n+1} = f(a_n)$ 生成的递归数列，若函数 $f(x)$ 在定义区间上**单调递增**，那么数列 $\\{a_n\\}$ 的单调性由什么决定？",
+      "options": [
+        {
+          "key": "A",
+          "text": "永远单调递增"
+        },
+        {
+          "key": "B",
+          "text": "永远单调递减"
+        },
+        {
+          "key": "C",
+          "text": "仅由前两项 $a_1$ 和 $a_2$ 的大小关系决定"
+        },
+        {
+          "key": "D",
+          "text": "一定在不动点两侧来回震荡"
+        }
+      ],
+      "answer": "C",
+      "hint": "若 $a_2 \\ge a_1$，两边同时作用单调递增函数 $f$，会得到 $a_3$ 与 $a_2$ 的什么关系？",
+      "explanation": "因为 $f$ 单调递增：若 $a_2 \\ge a_1$，则 $f(a_2) \\ge f(a_1) \\implies a_3 \\ge a_2$，归纳得整个数列单调递增；同理若 $a_2 \\le a_1$，则整个数列单调递减。因此单调性完全由 $a_1$ 与 $a_2$ 的大小关系决定。"
+    },
+    {
+      "id": "m-rec-010",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "极限计算",
+        "连续性"
+      ],
+      "question": "在对 $a_{n+1} = f(a_n)$ 两边同时取极限得到 $L = f(L)$ 时，暗含了函数 $f$ 在 $L$ 点必须具备什么性质？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$f$ 在 $L$ 点可导"
+        },
+        {
+          "key": "B",
+          "text": "$f$ 在 $L$ 点连续"
+        },
+        {
+          "key": "C",
+          "text": "$f$ 在 $L$ 点单调递增"
+        },
+        {
+          "key": "D",
+          "text": "$f(L) > 0$"
+        }
+      ],
+      "answer": "B",
+      "hint": "我们要交换极限符号和函数符号：$\\lim_{n \\to \\infty} f(a_n) = f\\left(\\lim_{n \\to \\infty} a_n\\right)$。",
+      "explanation": "只有当 $f$ 在 $L$ 点**连续**时，才能保证 $\\lim_{n \\to \\infty} f(a_n) = f\\left(\\lim_{n \\to \\infty} a_n\\right) = f(L)$。"
+    },
+    {
+      "id": "m-rec-011",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "单调有界",
+        "均值不等式"
+      ],
+      "question": "对于数列 $a_1 = 3$，$a_{n+1} = \\frac{1}{2}\\left(a_n + \\frac{4}{a_n}\\right)$，证明 $a_n \\ge 2$（下界）对所有 $n \\ge 1$ 成立，最简洁的工具是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "拉格朗日中值定理"
+        },
+        {
+          "key": "B",
+          "text": "AM-GM（算术-几何均值）不等式"
+        },
+        {
+          "key": "C",
+          "text": "夹逼定理"
+        },
+        {
+          "key": "D",
+          "text": "柯西收敛准则"
+        }
+      ],
+      "answer": "B",
+      "hint": "对 $a_n > 0$ 和 $\\frac{4}{a_n} > 0$ 直接套用 $\\frac{x+y}{2} \\ge \\sqrt{xy}$。",
+      "explanation": "由 $a_1 = 3 > 0$ 易归纳得 $a_n > 0$。由 AM-GM 不等式，$a_{n+1} = \\frac{1}{2}\\left(a_n + \\frac{4}{a_n}\\right) \\ge \\sqrt{a_n \\cdot \\frac{4}{a_n}} = 2$（对所有 $n \\ge 1$，即 $a_2, a_3, \\dots \\ge 2$），而 $a_1 = 3 \\ge 2$，故对所有 $n \\ge 1$ 有 $a_n \\ge 2$。"
+    },
+    {
+      "id": "m-rec-012",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "单调性判断",
+        "作差法"
+      ],
+      "question": "承接上题：$a_1 = 3$，$a_{n+1} = \\frac{1}{2}\\left(a_n + \\frac{4}{a_n}\\right)$。已知 $a_n \\ge 2$，通过作差 $a_{n+1} - a_n$ 可判断数列 $\\{a_n\\}$ 的单调性是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "严格递增"
+        },
+        {
+          "key": "B",
+          "text": "单调递减（非增）"
+        },
+        {
+          "key": "C",
+          "text": "在 $2$ 的两侧震荡"
+        },
+        {
+          "key": "D",
+          "text": "先增后减"
+        }
+      ],
+      "answer": "B",
+      "hint": "化简 $a_{n+1} - a_n = \\frac{4 - a_n^2}{2a_n}$。",
+      "explanation": "$a_{n+1} - a_n = \\frac{1}{2}\\left(a_n + \\frac{4}{a_n}\\right) - a_n = \\frac{4 - a_n^2}{2a_n}$。因为 $a_n \\ge 2 > 0$，分子 $4 - a_n^2 \\le 0$，分母 $2a_n > 0$，所以 $a_{n+1} \\le a_n$，数列单调递减。"
+    },
+    {
+      "id": "m-rec-013",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "单调有界",
+        "初始值影响"
+      ],
+      "question": "对于同一个递推式 $a_{n+1} = \\sqrt{2 + a_n}$，若把初始值改为 $a_1 = 5$，那么数列 $\\{a_n\\}$ 的单调性和极限分别是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "单调递增，极限为 $2$"
+        },
+        {
+          "key": "B",
+          "text": "单调递减，极限为 $2$"
+        },
+        {
+          "key": "C",
+          "text": "单调递增，发散到 $+\\infty$"
+        },
+        {
+          "key": "D",
+          "text": "单调递减，极限为 $0$"
+        }
+      ],
+      "answer": "B",
+      "hint": "先算 $a_2 = \\sqrt{7} \\approx 2.65$，再看 $f(x) = \\sqrt{2+x}$ 的单调性。",
+      "explanation": "$f(x) = \\sqrt{2+x}$ 是严格递增函数。由于 $a_1 = 5 > a_2 = \\sqrt{7}$，所以整个数列单调递减。同时易证 $a_n \\ge 2$（若 $a_n \\ge 2$ 则 $a_{n+1} = \\sqrt{2+a_n} \\ge \\sqrt{4} = 2$）。由 MCT，数列收敛，极限满足 $L = \\sqrt{2+L} \\implies L = 2$。"
+    },
+    {
+      "id": "m-rec-014",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "单调有界",
+        "有界性"
+      ],
+      "question": "数列 $a_1 = 0$，$a_{n+1} = \\frac{1}{2}a_n + 3$ 的极限是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$3$"
+        },
+        {
+          "key": "B",
+          "text": "$6$"
+        },
+        {
+          "key": "C",
+          "text": "$0$"
+        },
+        {
+          "key": "D",
+          "text": "发散"
+        }
+      ],
+      "answer": "B",
+      "hint": "不动点 $L = \\frac{1}{2}L + 3$。",
+      "explanation": "不动点 $L = \\frac{1}{2}L + 3 \\implies L = 6$。由于 $a_1 = 0 < 6$ 且 $f(x) = \\frac{1}{2}x + 3$ 递增，易证 $a_n$ 单调递增且有上界 $6$，故收敛于 $6$。"
+    },
+    {
+      "id": "m-rec-015",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "压缩映射",
+        "线性递推"
+      ],
+      "question": "对于线性递推数列 $a_{n+1} = c \\cdot a_n + d$（$c, d \\in \\mathbb{R},\\; c \\neq 1$），设不动点为 $L = \\frac{d}{1-c}$。对**任意**初始值 $a_1$ 该数列都收敛于 $L$ 的充分必要条件是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$0 < c < 1$"
+        },
+        {
+          "key": "B",
+          "text": "$|c| < 1$"
+        },
+        {
+          "key": "C",
+          "text": "$|c| \\le 1$"
+        },
+        {
+          "key": "D",
+          "text": "$c > 0$"
+        }
+      ],
+      "answer": "B",
+      "hint": "写出通项误差：$a_{n+1} - L = c(a_n - L) \\implies a_n - L = c^{n-1}(a_1 - L)$。",
+      "explanation": "由 $a_{n+1} - L = c(a_n - L)$ 得 $a_n - L = c^{n-1}(a_1 - L)$。对任意 $a_1$（包括 $a_1 \\neq L$）都有 $c^{n-1} \\to 0$ 的充分必要条件是 $|c| < 1$。若 $c = -1$，则在两点间震荡不收敛。"
+    },
+    {
+      "id": "m-rec-016",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "单调有界",
+        "不等式证明"
+      ],
+      "question": "已知 $a_1 = \\frac{1}{2}$，$a_{n+1} = a_n^2 + \\frac{1}{4}$。关于该数列的收敛性，下列说法正确的是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "单调递减且有下界 $0$，收敛于 $0$"
+        },
+        {
+          "key": "B",
+          "text": "单调递增且有上界 $\\frac{1}{2}$，收敛于 $\\frac{1}{2}$"
+        },
+        {
+          "key": "C",
+          "text": "常数列，每一项都是 $\\frac{1}{2}$"
+        },
+        {
+          "key": "D",
+          "text": "单调递增，发散到 $+\\infty$"
+        }
+      ],
+      "answer": "C",
+      "hint": "先算一下 $a_2 = \\left(\\frac{1}{2}\\right)^2 + \\frac{1}{4}$ 等于多少！",
+      "explanation": "直接计算 $a_2 = \\frac{1}{4} + \\frac{1}{4} = \\frac{1}{2} = a_1$！因此 $a_n \\equiv \\frac{1}{2}$ 是常数列，显然收敛于 $\\frac{1}{2}$。解题时千万别忘了先算前两项，有时初始值正好就是不动点。"
+    },
+    {
+      "id": "m-rec-017",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "单调有界",
+        "无界发散"
+      ],
+      "question": "接上题，把 $a_{n+1} = a_n^2 + \\frac{1}{4}$ 的初始值改为 $a_1 = 1$，则该数列的行为是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "收敛于 $\\frac{1}{2}$"
+        },
+        {
+          "key": "B",
+          "text": "收敛于 $1$"
+        },
+        {
+          "key": "C",
+          "text": "单调递增，发散到 $+\\infty$"
+        },
+        {
+          "key": "D",
+          "text": "在 $\\frac{1}{2}$ 和 $1$ 之间震荡"
+        }
+      ],
+      "answer": "C",
+      "hint": "看 $a_{n+1} - a_n = a_n^2 - a_n + \\frac{1}{4} = \\left(a_n - \\frac{1}{2}\\right)^2$。",
+      "explanation": "作差得 $a_{n+1} - a_n = \\left(a_n - \\frac{1}{2}\\right)^2 \\ge 0$，所以数列单调递增。又因唯一不动点是 $L = \\frac{1}{2}$，而 $a_1 = 1 > \\frac{1}{2}$，数列不可能收敛（若收敛必趋于 $\\frac{1}{2}$，与递增矛盾），因此必发散到 $+\\infty$。"
+    },
+    {
+      "id": "m-rec-018",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "单调递减函数",
+        "奇偶子列"
+      ],
+      "question": "若递推式 $a_{n+1} = f(a_n)$ 中的函数 $f(x)$ 是**严格单调递减**的，那么复合函数 $g(x) = f(f(x))$ 的单调性是？这对奇偶子列有什么用？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$g$ 严格递减，奇偶子列震荡"
+        },
+        {
+          "key": "B",
+          "text": "$g$ 严格递增，因此奇子列 $\\{a_{2n-1}\\}$ 和偶子列 $\\{a_{2n}\\}$ 各自都是单调数列"
+        },
+        {
+          "key": "C",
+          "text": "$g$ 一定是常函数"
+        },
+        {
+          "key": "D",
+          "text": "无法判断 $g$ 的单调性"
+        }
+      ],
+      "answer": "B",
+      "hint": "“负负得正”：递减函数复合递减函数是？",
+      "explanation": "若 $x < y$，因 $f$ 递减得 $f(x) > f(y)$，再作用一次递减的 $f$ 得 $f(f(x)) < f(f(y))$，故 $g = f \\circ f$ 严格递增。因为 $a_{n+2} = g(a_n)$，所以奇子列和偶子列分别由递增函数 $g$ 迭代产生，各自都是单调数列，可以分别用 MCT 证明收敛！"
+    },
+    {
+      "id": "m-rec-019",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "夹逼定理",
+        "常见数列"
+      ],
+      "question": "已知 $a_n = \\left(1 + \\frac{1}{n}\\right)^n$，证明其收敛的标准方法是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "证明它单调递增且有上界 $3$（使用二项式展开放缩）"
+        },
+        {
+          "key": "B",
+          "text": "证明它是等比数列"
+        },
+        {
+          "key": "C",
+          "text": "证明它满足 $a_{n+1} = \\sqrt{2+a_n}$"
+        },
+        {
+          "key": "D",
+          "text": "用不动点方程求解"
+        }
+      ],
+      "answer": "A",
+      "hint": "自然常数 $e$ 的经典定义。",
+      "explanation": "用二项式定理展开 $a_n = \\sum_{k=0}^n \\binom{n}{k}\\frac{1}{n^k} = \\sum_{k=0}^n \\frac{1}{k!}\\prod_{j=0}^{k-1}\\left(1-\\frac{j}{n}\\right)$，可证明 $a_n$ 严格递增，且 $a_n < 1 + \\sum_{k=1}^n \\frac{1}{2^{k-1}} < 3$，由 MCT 收敛于 $e$。"
+    },
+    {
+      "id": "m-rec-020",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "分式递推",
+        "特征根"
+      ],
+      "question": "已知数列 $a_1 = 1$，$a_{n+1} = 1 + \\frac{1}{a_n}$（连分数生成黄金分割），若它收敛于正数 $L$，则 $L$ 是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$\\frac{1 + \\sqrt{5}}{2}$"
+        },
+        {
+          "key": "B",
+          "text": "$\\frac{\\sqrt{5} - 1}{2}$"
+        },
+        {
+          "key": "C",
+          "text": "$\\sqrt{2}$"
+        },
+        {
+          "key": "D",
+          "text": "$2$"
+        }
+      ],
+      "answer": "A",
+      "hint": "解方程 $L = 1 + \\frac{1}{L}$，取正根。",
+      "explanation": "两边取极限得 $L = 1 + \\frac{1}{L} \\implies L^2 - L - 1 = 0$。解得 $L = \\frac{1 \\pm \\sqrt{5}}{2}$。因各项为正，故 $L = \\frac{1 + \\sqrt{5}}{2} \\approx 1.618$。"
+    },
+    {
+      "id": "m-rec-021",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "压缩映射",
+        "收敛性"
+      ],
+      "question": "对于上题 $a_1 = 1$，$a_{n+1} = 1 + \\frac{1}{a_n}$，为什么它的奇子列和偶子列分别单调？",
+      "options": [
+        {
+          "key": "A",
+          "text": "因为 $f(x) = 1 + \\frac{1}{x}$ 在 $(0, +\\infty)$ 上严格递减"
+        },
+        {
+          "key": "B",
+          "text": "因为 $f(x) = 1 + \\frac{1}{x}$ 在 $(0, +\\infty)$ 上严格递增"
+        },
+        {
+          "key": "C",
+          "text": "因为 $a_n$ 是等差数列"
+        },
+        {
+          "key": "D",
+          "text": "因为 $a_n$ 没有上界"
+        }
+      ],
+      "answer": "A",
+      "hint": "对 $f(x) = 1 + \\frac{1}{x}$ 求导：$f'(x) = -\\frac{1}{x^2} < 0$。",
+      "explanation": "$f(x) = 1 + \\frac{1}{x}$ 在 $(0, +\\infty)$ 上严格递减，所以 $g(x) = f(f(x))$ 严格递增，导致奇子列 $\\{a_{2n-1}\\}$ 递增、偶子列 $\\{a_{2n}\\}$ 递减，且都收敛于黄金分割比 $\\phi = \\frac{1+\\sqrt{5}}{2}$。"
+    },
+    {
+      "id": "m-rec-022",
+      "type": "boolean",
+      "difficulty": 2,
+      "tags": [
+        "压缩映射",
+        "巴拿赫不动点"
+      ],
+      "question": "判断正误：在闭区间 $I$ 上，若 $f: I \\to I$ 可导且存在常数 $0 < k < 1$ 使得对所有 $x \\in I$ 都有 $|f'(x)| \\le k$，则由 $a_1 \\in I$、$a_{n+1} = f(a_n)$ 定义的数列一定收敛到 $I$ 内唯一的不动点 $L$。",
+      "answer": true,
+      "hint": "这就是压缩映射原理（Banach Fixed-Point Theorem）在一维可导情况下的结论。",
+      "explanation": "正确。由拉格朗日中值定理，$|a_{n+1} - L| = |f(a_n) - f(L)| = |f'(\\xi_n)| |a_n - L| \\le k |a_n - L|$。迭代得 $|a_n - L| \\le k^{n-1}|a_1 - L| \\to 0$，故 $a_n \\to L$。"
+    },
+    {
+      "id": "m-rec-023",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "压缩映射",
+        "误差估计"
+      ],
+      "question": "若数列满足 $|a_{n+1} - L| \\le \\frac{1}{3}|a_n - L|$，且已知 $|a_1 - L| \\le 9$，则至少从第几项开始一定有 $|a_n - L| \\le \\frac{1}{3}$？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$n = 3$"
+        },
+        {
+          "key": "B",
+          "text": "$n = 4$"
+        },
+        {
+          "key": "C",
+          "text": "$n = 5$"
+        },
+        {
+          "key": "D",
+          "text": "$n = 6$"
+        }
+      ],
+      "answer": "B",
+      "hint": "注意指数是 $n-1$：$|a_n - L| \\le \\left(\\frac{1}{3}\\right)^{n-1} |a_1 - L|$。",
+      "explanation": "$|a_n - L| \\le 3^{-(n-1)} \\cdot 9 = 3^{3-n}$。要求 $3^{3-n} \\le 3^{-1} \\implies 3 - n \\le -1 \\implies n \\ge 4$。检查：$n=4$ 时 $|a_4-L| \\le \\frac{9}{27} = \\frac{1}{3}$。"
+    },
+    {
+      "id": "m-rec-024",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "压缩映射",
+        "局部稳定性"
+      ],
+      "question": "对于递推式 $a_{n+1} = f(a_n)$，若不动点 $L$ 处满足 $|f'(L)| > 1$，则当初始值 $a_1$ 足够接近 $L$（但 $a_1 \\neq L$）时，数列会？",
+      "options": [
+        {
+          "key": "A",
+          "text": "以指数速度收敛于 $L$"
+        },
+        {
+          "key": "B",
+          "text": "被不动点 $L$ 排斥（远离 $L$）"
+        },
+        {
+          "key": "C",
+          "text": "永远停在 $a_1$"
+        },
+        {
+          "key": "D",
+          "text": "立刻跳到 $L$"
+        }
+      ],
+      "answer": "B",
+      "hint": "由导数定义，$\\left|\\frac{a_{n+1} - L}{a_n - L}\\right| = \\left|\\frac{f(a_n) - f(L)}{a_n - L}\\right| \\approx |f'(L)| > 1$。",
+      "explanation": "当 $|f'(L)| > 1$ 时，$L$ 是**排斥不动点（unstable/repelling fixed point）**。只要 $a_n$ 靠近但不等于 $L$，下一步的偏差 $|a_{n+1} - L|$ 会被放大超过 $1$ 倍，因此数列会被推离 $L$。"
+    },
+    {
+      "id": "m-rec-025",
+      "type": "single",
+      "difficulty": 3,
+      "tags": [
+        "柯西准则",
+        "收敛性"
+      ],
+      "question": "下列条件中，**足以**保证数列 $\\{a_n\\}$ 收敛（无需预先知道极限值 $L$）的是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$|a_{n+1} - a_n| < \\frac{1}{n}$"
+        },
+        {
+          "key": "B",
+          "text": "$|a_{n+1} - a_n| \\le \\frac{1}{2}|a_n - a_{n-1}|$ 对所有 $n \\ge 2$ 成立"
+        },
+        {
+          "key": "C",
+          "text": "$\\lim_{n \\to \\infty} |a_{n+1} - a_n| = 0$"
+        },
+        {
+          "key": "D",
+          "text": "对任意 $n$ 都有 $|a_n| < 100$"
+        }
+      ],
+      "answer": "B",
+      "hint": "利用三角不等式把 $|a_m - a_n|$ 放缩成等比级数的尾巴。",
+      "explanation": "B 是经典的**压缩差分条件（contractive sequence）**。迭代得 $|a_{k+1} - a_k| \\le \\left(\\frac{1}{2}\\right)^{k-1}|a_2 - a_1|$，对任意 $m > n$ 用三角不等式得 $|a_m - a_n| \\le \\sum_{k=n}^{m-1} |a_{k+1}-a_k| \\le |a_2-a_1| \\cdot \\frac{(1/2)^{n-1}}{1 - 1/2} \\to 0$，满足柯西准则故必收敛！A、C 的反例均为调和级数部分和 $H_n = \\sum_{k=1}^n \\frac{1}{k}$；D 的反例为 $(-1)^n$。"
+    },
+    {
+      "id": "m-rec-026",
+      "type": "single",
+      "difficulty": 3,
+      "tags": [
+        "常见误区",
+        "调和级数"
+      ],
+      "question": "考虑递推数列 $a_1 = 1$，$a_{n+1} = a_n + \\frac{1}{n+1}$。虽然相邻两项之差 $a_{n+1} - a_n = \\frac{1}{n+1} \\to 0$，但该数列实际上？",
+      "options": [
+        {
+          "key": "A",
+          "text": "收敛于 $e$"
+        },
+        {
+          "key": "B",
+          "text": "收敛于 $2$"
+        },
+        {
+          "key": "C",
+          "text": "发散到 $+\\infty$"
+        },
+        {
+          "key": "D",
+          "text": "有界但不收敛"
+        }
+      ],
+      "answer": "C",
+      "hint": "它就是调和级数的前 $n$ 项和 $H_n$。",
+      "explanation": "该数列即调和级数的部分和 $H_n = 1 + \\frac{1}{2} + \\cdots + \\frac{1}{n}$，尽管步长趋于 $0$，但累加发散到 $+\\infty$（例如 $H_{2^k} \\ge 1 + \\frac{k}{2}$）。"
+    },
+    {
+      "id": "m-rec-027",
+      "type": "single",
+      "difficulty": 3,
+      "tags": [
+        "上极限与下极限",
+        "子列"
+      ],
+      "question": "设 $a_{n+1} = \\cos(a_n)$（$a_1 \\in \\mathbb{R}$ 任意，弧度制）。利用压缩映射原理，该数列收敛于方程 $\\cos(L) = L$ 在 $[0, 1]$ 内的唯一解（Dottie number $\\approx 0.739$）。关于收敛速度判断依据是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "在 $[0, 1]$ 上 $|(\\cos x)'| = |\\sin x| \\le \\sin(1) < 1$"
+        },
+        {
+          "key": "B",
+          "text": "$\\cos x$ 在 $[0, 1]$ 上单调递增"
+        },
+        {
+          "key": "C",
+          "text": "$\\cos x$ 是有界函数"
+        },
+        {
+          "key": "D",
+          "text": "$a_n$ 是等比数列"
+        }
+      ],
+      "answer": "A",
+      "hint": "对任意 $a_1 \\in \\mathbb{R}$，都有 $a_2 = \\cos(a_1) \\in [-1, 1]$，而 $a_3 = \\cos(a_2) \\in [\\cos 1, 1] \\subset [0, 1]$！",
+      "explanation": "无论 $a_1$ 取什么实数，$a_2 \\in [-1, 1]$，$a_3 = \\cos(a_2) \\in [\\cos 1, 1] \\subset [0, 1]$，之后所有项都留在闭区间 $[0, 1]$ 内。在 $[0, 1]$ 上，$|f'(x)| = |\\sin x| \\le \\sin(1) \\approx 0.8415 < 1$，满足压缩映射定理，故必以指数速度震荡收敛于唯一不动点 $L \\approx 0.739085$。"
+    },
+    {
+      "id": "m-rec-028",
+      "type": "single",
+      "difficulty": 3,
+      "tags": [
+        "二阶线性递推",
+        "特征方程"
+      ],
+      "question": "对于二阶递归数列（斐波那契数列）$F_0 = 0, F_1 = 1, F_{n+2} = F_{n+1} + F_n$，定义相邻项比值 $r_n = \\frac{F_{n+1}}{F_n}$（$n \\ge 1$）。则 $r_n$ 满足的一阶递推式及极限是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$r_{n+1} = 1 + \\frac{1}{r_n}$，极限为 $\\frac{1+\\sqrt{5}}{2}$"
+        },
+        {
+          "key": "B",
+          "text": "$r_{n+1} = 1 + r_n$，发散到 $+\\infty$"
+        },
+        {
+          "key": "C",
+          "text": "$r_{n+1} = \\frac{1}{1+r_n}$，极限为 $\\frac{\\sqrt{5}-1}{2}$"
+        },
+        {
+          "key": "D",
+          "text": "$r_{n+1} = r_n^2 - 1$，极限为 $1$"
+        }
+      ],
+      "answer": "A",
+      "hint": "在 $F_{n+2} = F_{n+1} + F_n$ 两边同时除以 $F_{n+1}$。",
+      "explanation": "两边同除以 $F_{n+1}$ 得 $\\frac{F_{n+2}}{F_{n+1}} = 1 + \\frac{F_n}{F_{n+1}}$，即 $r_{n+1} = 1 + \\frac{1}{r_n}$。其正不动点为黄金分割比 $\\phi = \\frac{1+\\sqrt{5}}{2}$。"
+    },
+    {
+      "id": "m-rec-029",
+      "type": "single",
+      "difficulty": 3,
+      "tags": [
+        "牛顿法",
+        "二阶收敛"
+      ],
+      "question": "牛顿法求 $\\sqrt{A}$（$A > 0$）的迭代式为 $a_{n+1} = \\frac{1}{2}\\left(a_n + \\frac{A}{a_n}\\right)$。将误差 $e_n = a_n - \\sqrt{A}$ 代入可推出 $e_{n+1} = \\frac{e_n^2}{2a_n}$。这说明牛顿法在收敛到 $\\sqrt{A}$ 时的收敛阶是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "线性收敛（一阶）"
+        },
+        {
+          "key": "B",
+          "text": "平方收敛（二阶，每次迭代有效数字约翻倍）"
+        },
+        {
+          "key": "C",
+          "text": "次线性收敛"
+        },
+        {
+          "key": "D",
+          "text": "不收敛"
+        }
+      ],
+      "answer": "B",
+      "hint": "看 $e_{n+1}$ 与 $e_n$ 的幂次关系。",
+      "explanation": "由于 $e_{n+1} = \\frac{e_n^2}{2a_n} \\approx \\frac{1}{2\\sqrt{A}} e_n^2$，下一步误差与当前误差的**平方**成正比，因此是**二阶收敛（平方收敛）**，收敛速度极快。"
+    },
+    {
+      "id": "m-rec-030",
+      "type": "single",
+      "difficulty": 3,
+      "tags": [
+        "综合证明",
+        "Stolz定理"
+      ],
+      "question": "已知 $a_1 > 0$ 且 $a_{n+1} = \\frac{a_n}{1 + a_n}$。通过取倒数 $b_n = \\frac{1}{a_n}$ 可快速求出通项并证明收敛，其极限为？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$0$"
+        },
+        {
+          "key": "B",
+          "text": "$1$"
+        },
+        {
+          "key": "C",
+          "text": "$\\frac{1}{a_1}$"
+        },
+        {
+          "key": "D",
+          "text": "不存在"
+        }
+      ],
+      "answer": "A",
+      "hint": "对 $a_{n+1} = \\frac{a_n}{1+a_n}$ 两边取倒数，看看 $b_n$ 是什么数列。",
+      "explanation": "取倒数得 $\\frac{1}{a_{n+1}} = \\frac{1}{a_n} + 1$，即 $b_{n+1} = b_n + 1$ 是公差为 $1$ 的等差数列！因此 $b_n = \\frac{1}{a_1} + (n-1) \\to +\\infty$，从而 $a_n = \\frac{1}{b_n} \\to 0$。"
+    },
+    {
+      "id": "m-rec-031",
+      "type": "short",
+      "difficulty": 3,
+      "tags": [
+        "综合证明",
+        "单调有界"
+      ],
+      "question": "【证明简答】请写出证明数列 $a_1 = 1$，$a_{n+1} = \\sqrt{2 + a_n}$ 收敛于 $2$ 的完整四步框架（MCT 标准模板）。",
+      "answer": "1. 有界性（数学归纳法）：a1=1<2；假设 an<2，则 a_{n+1}=√(2+an)<√(2+2)=2。故对所有 n 有 0<an<2。\n2. 单调性（数学归纳法或利用 f 递增）：a2=√3>1=a1；因 f(x)=√(2+x) 单调递增，若 an<a_{n+1} 则 a_{n+1}<a_{n+2}，故严格递增。\n3. 确认收敛：由单调有界定理（MCT），数列收敛，设极限为 L。\n4. 求极限：由 f 连续，取极限得 L=√(2+L)，解得 L=2 或 -1，因 an>0 故 L≥0，舍去 -1，得 L=2。",
+      "hint": "按“有界 $\\to$ 单调 $\\to$ MCT 确认收敛 $\\to$ 取极限解不动点（并舍去不合题意的根）”四步走。",
+      "explanation": "严格证明递归数列收敛的 MCT 四步标准模板：\n1. **有界性**：用数学归纳法证 $0 < a_n < 2$；\n2. **单调性**：算 $a_2 = \\sqrt{3} > a_1 = 1$，结合 $f(x)=\\sqrt{2+x}$ 递增归纳证 $a_n < a_{n+1}$；\n3. **存在性**：由 MCT 声明极限 $L = \\lim_{n\\to\\infty} a_n$ 存在；\n4. **求值**：利用 $f$ 连续性令 $L = \\sqrt{2+L}$，解得 $L = 2$（因 $a_n > 0$ 故 $L \\ge 0$，舍去 $-1$）。"
+    },
+    {
+      "id": "m-rec-032",
+      "type": "short",
+      "difficulty": 3,
+      "tags": [
+        "综合证明",
+        "压缩映射",
+        "柯西准则"
+      ],
+      "question": "【证明简答】当递归数列 $a_{n+1} = f(a_n)$ **不单调**（例如 $a_{n+1} = \\cos(a_n)$，在不动点两侧来回震荡）时，MCT 无法直接套用。请简述两种常用的证明收敛替代方法。",
+      "answer": "方法一（奇偶子列 + MCT）：若 f 单调递减，则 g=f∘f 单调递增，奇子列 {a_{2n-1}} 与偶子列 {a_{2n}} 各自单调有界，分别用 MCT 证收敛于 L1、L2，再证明 L1=L2。\n方法二（压缩映射 / 拉格朗日中值定理）：证明在某不变闭区间 I 上 |f'(x)| ≤ k < 1，利用 |a_{n+1}-L| ≤ k|a_n-L| 得 |a_n-L| ≤ k^{n-1}|a_1-L| → 0（或证 |a_{n+1}-a_n| ≤ k|a_n-a_{n-1}| 满足柯西准则）。",
+      "hint": "思考：1) 把步长改成 $2$（奇偶子列）；2) 用导数 $|f'(x)| \\le k < 1$（压缩映射）。",
+      "explanation": "面对非单调（震荡）递归数列，最核心的两把武器是：\n1. **奇偶子列法**（适用于 $f$ 递减）：因 $f \\circ f$ 递增，奇、偶子列各自单调有界，分别用 MCT 收敛于 $L_1, L_2$，再通过 $L_1 = f(L_2), L_2 = f(L_1)$ 解出 $L_1 = L_2$。\n2. **压缩映射法**（适用于 $|f'(x)| \\le k < 1$）：由中值定理得到相邻项或到不动点距离以公比 $k < 1$ 指数衰减，直接推出收敛。"
+    }
+  ]
+}

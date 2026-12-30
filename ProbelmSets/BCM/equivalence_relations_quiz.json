@@ -1,0 +1,347 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "subject": "Basic Concepts in Mathematics",
+    "chapter": "Equivalence Relations & Quotient Sets (等价关系、等价类与商集)",
+    "author": "AI Generator",
+    "createdAt": "2026-12-30"
+  },
+  "questions": [
+    {
+      "id": "m-eq-001",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "等价关系",
+        "三大公理"
+      ],
+      "question": "在集合 $A$ 上定义的二元关系 $\\sim$ 成为**等价关系**，必须同时满足哪三条性质？",
+      "options": [
+        {
+          "key": "A",
+          "text": "自反性、反对称性、传递性"
+        },
+        {
+          "key": "B",
+          "text": "自反性、对称性、传递性"
+        },
+        {
+          "key": "C",
+          "text": "反自反性、对称性、传递性"
+        },
+        {
+          "key": "D",
+          "text": "自反性、对称性、完全性"
+        }
+      ],
+      "answer": "B",
+      "hint": "思考一下等价关系是用来“把元素按相同标准归类”的，自己和自己同类、双向同类、同类可以接力。",
+      "explanation": "等价关系（equivalence relation）的定义是同时满足：1) 自反性（Reflexive）：$\\forall a \\in A, a \\sim a$；2) 对称性（Symmetric）：$a \\sim b \\implies b \\sim a$；3) 传递性（Transitive）：$a \\sim b$ 且 $b \\sim c \\implies a \\sim c$。选项 A 是偏序关系（partial order）的定义；C 和 D 均不是等价关系。"
+    },
+    {
+      "id": "m-eq-002",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "等价关系",
+        "反例判断"
+      ],
+      "question": "在平面上所有直线构成的集合 $L$ 上，定义关系 $l_1 \\sim l_2 \\iff l_1$ 与 $l_2$ **相交**。该关系破坏了等价关系的哪条公理？",
+      "options": [
+        {
+          "key": "A",
+          "text": "对称性"
+        },
+        {
+          "key": "B",
+          "text": "传递性"
+        },
+        {
+          "key": "C",
+          "text": "仅自反性"
+        },
+        {
+          "key": "D",
+          "text": "三条全部满足，它是等价关系"
+        }
+      ],
+      "answer": "B",
+      "hint": "想象两条平行线 $l_1, l_3$，再画一条斜线 $l_2$ 同时穿过它们。",
+      "explanation": "若 $l_1 \\parallel l_3$（不重合），且斜线 $l_2$ 同时与 $l_1, l_3$ 相交，则有 $l_1 \\sim l_2$ 且 $l_2 \\sim l_3$，但 $l_1$ 与 $l_3$ 不相交（$l_1 \\not\\sim l_3$），因此破坏了**传递性**。对称性显然满足（相交是双向的）。"
+    },
+    {
+      "id": "m-eq-003",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "等价类",
+        "代表元"
+      ],
+      "question": "设 $\\sim$ 是集合 $X$ 上的等价关系，$x, y \\in X$。若 $x \\sim y$，那么它们的等价类 $[x]$ 和 $[y]$ 之间有什么关系？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$[x] \\cap [y] = \\varnothing$"
+        },
+        {
+          "key": "B",
+          "text": "$[x] = [y]$"
+        },
+        {
+          "key": "C",
+          "text": "$[x] \\subsetneq [y]$"
+        },
+        {
+          "key": "D",
+          "text": "$[x]$ 和 $[y]$ 只有 $x, y$ 两个公共元素"
+        }
+      ],
+      "answer": "B",
+      "hint": "用“同班同学”打比方：小明和小红同一个月出生，那么“小明所在的班级”和“小红所在的班级”是不是同一个集合？",
+      "explanation": "等价类的核心性质是：任意两个等价类**要么完全相等，要么完全不相交**。具体来说，$x \\sim y \\iff [x] = [y]$。因此只要 $x$ 与 $y$ 等价，它们生成的等价类是同一个集合。A 是 $x \\not\\sim y$ 时的情况；C 和 D 不可能出现。"
+    },
+    {
+      "id": "m-eq-004",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "自然投射",
+        "商集"
+      ],
+      "question": "给定集合 $X$ 和其上的等价关系 $\\sim$，自然投射（canonical map）$\\pi: X \\to X/{\\sim}$ 的定义是什么？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$\\pi(x) = x$"
+        },
+        {
+          "key": "B",
+          "text": "$\\pi(x) = [x]$（把元素 $x$ 映射到它所在的等价类）"
+        },
+        {
+          "key": "C",
+          "text": "$\\pi([x]) = x$（从等价类中随便挑一个代表元）"
+        },
+        {
+          "key": "D",
+          "text": "$\\pi(x) = \\{x\\}$"
+        }
+      ],
+      "answer": "B",
+      "hint": "回忆“教导主任分班”的比喻：输入是某个学生 $x$，输出是这个学生所属的班级。",
+      "explanation": "自然投射 $\\pi: X \\to X/{\\sim}$ 的定义是 $\\pi(x) = [x]$，即把集合 $X$ 中的每个元素送到它所属的等价类（盒子）。它总是**满射**的，但一般不是单射（除非所有等价类都是单元素集）。选项 C 不是良定义的（一个班有很多人，无法唯一指定）；选项 A 和 D 的到达域都不是商集 $X/{\\sim}$。"
+    },
+    {
+      "id": "m-eq-005",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "模n同余",
+        "值域"
+      ],
+      "question": "设 $A = \\mathbb{Z}/6\\mathbb{Z}$，定义函数 $f: A \\to A$ 为 $f(\\bar{a}) = \\overline{2a}$。则 $f$ 的值域 $\\operatorname{Im}(f)$ 是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$\\{\\bar{0}, \\bar{1}, \\bar{2}, \\bar{3}, \\bar{4}, \\bar{5}\\}$"
+        },
+        {
+          "key": "B",
+          "text": "$\\{\\bar{0}, \\bar{2}, \\bar{4}\\}$"
+        },
+        {
+          "key": "C",
+          "text": "$\\{\\bar{0}, \\bar{3}\\}$"
+        },
+        {
+          "key": "D",
+          "text": "$\\{\\bar{2}, \\bar{4}, \\bar{6}\\}$"
+        }
+      ],
+      "answer": "B",
+      "hint": "把 $\\bar{0}, \\bar{1}, \\bar{2}, \\bar{3}, \\bar{4}, \\bar{5}$ 依次乘以 $2$ 再模 $6$。",
+      "explanation": "依次计算：$f(\\bar{0})=\\bar{0}$，$f(\\bar{1})=\\bar{2}$，$f(\\bar{2})=\\bar{4}$，$f(\\bar{3})=\\bar{6}=\\bar{0}$，$f(\\bar{4})=\\bar{8}=\\bar{2}$，$f(\\bar{5})=\\overline{10}=\\bar{4}$。去掉重复元素后，值域 $\\operatorname{Im}(f) = \\{\\bar{0}, \\bar{2}, \\bar{4}\\}$。注意 D 中的 $\\bar{6}$ 就是 $\\bar{0}$，不是最简剩余类表示。"
+    },
+    {
+      "id": "m-eq-006",
+      "type": "single",
+      "difficulty": 1,
+      "tags": [
+        "等价类",
+        "诱导等价关系"
+      ],
+      "question": "承接上题：在 $A = \\mathbb{Z}/6\\mathbb{Z}$ 上，函数 $f(\\bar{a}) = \\overline{2a}$ 诱导的等价关系 $x \\sim y \\iff f(x) = f(y)$ 把 $A$ 划分成了哪几个等价类？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$\\{\\bar{0}, \\bar{2}, \\bar{4}\\}$ 和 $\\{\\bar{1}, \\bar{3}, \\bar{5}\\}$"
+        },
+        {
+          "key": "B",
+          "text": "$\\{\\bar{0}, \\bar{3}\\}$、$\\{\\bar{1}, \\bar{4}\\}$ 和 $\\{\\bar{2}, \\bar{5}\\}$"
+        },
+        {
+          "key": "C",
+          "text": "$\\{\\bar{0}, \\bar{1}\\}$、$\\{\\bar{2}, \\bar{3}\\}$ 和 $\\{\\bar{4}, \\bar{5}\\}$"
+        },
+        {
+          "key": "D",
+          "text": "$6$ 个单元素集合"
+        }
+      ],
+      "answer": "B",
+      "hint": "把所有映射到同一个 $f$ 值的元素装进同一个集合里。",
+      "explanation": "由上题计算可知：$f(\\bar{0}) = f(\\bar{3}) = \\bar{0}$；$f(\\bar{1}) = f(\\bar{4}) = \\bar{2}$；$f(\\bar{2}) = f(\\bar{5}) = \\bar{4}$。因此等价类为 $\\{\\bar{0}, \\bar{3}\\}$、$\\{\\bar{1}, \\bar{4}\\}$ 和 $\\{\\bar{2}, \\bar{5}\\}$。"
+    },
+    {
+      "id": "m-eq-007",
+      "type": "boolean",
+      "difficulty": 2,
+      "tags": [
+        "等价关系",
+        "划分"
+      ],
+      "question": "判断正误：集合 $A$ 上的每一个等价关系都唯一对应 $A$ 的一个划分（partition），即若干个非空、两两不相交且并集等于 $A$ 的子集。",
+      "answer": true,
+      "hint": "回忆等价类的三个基本性质：非空、要么相等要么不相交、并集覆盖全集。",
+      "explanation": "正确。这是等价关系与划分的一一对应基本定理：1) 由自反性，$a \\in [a]$，所以每个等价类非空且所有等价类的并集等于 $A$；2) 由对称性和传递性，任意两个等价类要么完全相同要么不相交。反过来，任意划分也可以通过“$x \\sim y \\iff x, y$ 属于同一子集”唯一确定一个等价关系。"
+    },
+    {
+      "id": "m-eq-008",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "良定义",
+        "well-defined"
+      ],
+      "question": "在商集 $\\mathbb{Z}/6\\mathbb{Z}$ 上，尝试定义映射 $g: \\mathbb{Z}/6\\mathbb{Z} \\to \\mathbb{Z}/4\\mathbb{Z}$ 为 $g([a]_6) = [a]_4$。该定义是否是**良定义（well-defined）**的？为什么？",
+      "options": [
+        {
+          "key": "A",
+          "text": "是良定义的，因为每个整数除以 $4$ 都有唯一余数"
+        },
+        {
+          "key": "B",
+          "text": "不是良定义的，因为 $[0]_6 = [6]_6$，但 $g([0]_6) = [0]_4 \\neq [2]_4 = g([6]_6)$"
+        },
+        {
+          "key": "C",
+          "text": "是良定义的，因为 $6 > 4$"
+        },
+        {
+          "key": "D",
+          "text": "不是良定义的，因为 $g$ 不是单射"
+        }
+      ],
+      "answer": "B",
+      "hint": "检验同一个等价类换个代表元（比如 $0$ 和 $6$）后，输出的结果会不会打架。",
+      "explanation": "检验良定义只需检查：若 $[a]_6 = [b]_6$，是否一定有 $[a]_4 = [b]_4$？取 $a = 0, b = 6$，它们在 $\\mathbb{Z}/6\\mathbb{Z}$ 中是同一个等价类（$[0]_6 = [6]_6$），但 $g([0]_6) = [0]_4$ 而 $g([6]_6) = [6]_4 = [2]_4$，两者不相等！同一个输入产生了两个不同的输出，所以 $g$ **不是良定义的**。一般地，映射 $[a]_m \\mapsto [a]_n$ 良定义当且仅当 $n \\mid m$。"
+    },
+    {
+      "id": "m-eq-009",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "良定义",
+        "商集映射"
+      ],
+      "question": "下列从 $\\mathbb{Z}/6\\mathbb{Z}$ 出发的映射中，哪一个是**良定义（well-defined）**的？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$f([a]_6) = a^2$（映到 $\\mathbb{Z}$）"
+        },
+        {
+          "key": "B",
+          "text": "$f([a]_6) = [a]_3$（映到 $\\mathbb{Z}/3\\mathbb{Z}$）"
+        },
+        {
+          "key": "C",
+          "text": "$f([a]_6) = [a]_5$（映到 $\\mathbb{Z}/5\\mathbb{Z}$）"
+        },
+        {
+          "key": "D",
+          "text": "$f([a]_6) = [a]_9$（映到 $\\mathbb{Z}/9\\mathbb{Z}$）"
+        }
+      ],
+      "answer": "B",
+      "hint": "利用规律：从 $\\mathbb{Z}/m\\mathbb{Z}$ 到 $\\mathbb{Z}/n\\mathbb{Z}$ 的自然映射 $[a]_m \\mapsto [a]_n$ 良定义 $\\iff n \\mid m$。",
+      "explanation": "B 是良定义的：若 $[a]_6 = [b]_6$，则 $6 \\mid (a-b)$，因为 $3 \\mid 6$，所以必有 $3 \\mid (a-b)$，即 $[a]_3 = [b]_3$。A 错（$[0]_6 = [6]_6$ 但 $0^2 \\neq 6^2$）；C 错（$5 \\nmid 6$，如 $0$ 和 $6$ 冲突）；D 错（$9 \\nmid 6$，如 $0$ 和 $6$ 冲突）。"
+    },
+    {
+      "id": "m-eq-010",
+      "type": "single",
+      "difficulty": 2,
+      "tags": [
+        "商集泛性质",
+        "唯一性"
+      ],
+      "question": "设 $\\sim$ 是 $X$ 上的等价关系，$f: X \\to Y$ 是函数，$\\pi: X \\to X/{\\sim}$ 是自然投射。若存在函数 $\\overline{f}: X/{\\sim} \\to Y$ 满足 $f = \\overline{f} \\circ \\pi$，则下列哪项必然成立？",
+      "options": [
+        {
+          "key": "A",
+          "text": "$f$ 必须是单射"
+        },
+        {
+          "key": "B",
+          "text": "若 $x \\sim y$，则必有 $f(x) = f(y)$"
+        },
+        {
+          "key": "C",
+          "text": "$\\overline{f}$ 必须是满射"
+        },
+        {
+          "key": "D",
+          "text": "$f$ 必须是双射"
+        }
+      ],
+      "answer": "B",
+      "hint": "把 $x \\sim y$ 翻译成 $\\pi(x) = \\pi(y)$，然后两边同时作用 $\\overline{f}$。",
+      "explanation": "若 $x \\sim y$，则 $\\pi(x) = [x] = [y] = \\pi(y)$。于是 $f(x) = \\overline{f}(\\pi(x)) = \\overline{f}(\\pi(y)) = f(y)$。这就是商集泛性质的 $(2) \\implies (1)$ 方向。A、C、D 均无此要求（例如常值函数 $f$ 满足条件，但既非单射也非双射）。"
+    },
+    {
+      "id": "m-eq-011",
+      "type": "boolean",
+      "difficulty": 2,
+      "tags": [
+        "等价关系",
+        "复平面几何"
+      ],
+      "question": "判断正误：在复数集 $\\mathbb{C}$ 上定义关系 $z_1 \\sim z_2 \\iff |z_1| = |z_2|$。这是一个等价关系，且其等价类在复平面上是原点及一系列以原点为圆心的同心圆。",
+      "answer": true,
+      "hint": "检验实数相等“$=$”是否满足自反、对称、传递。",
+      "explanation": "正确。因为模长 $|z|$ 是实数，关系定义为实数相等，自然满足自反、对称、传递性。等价类 $[z] = \\{w \\in \\mathbb{C} : |w| = |z|\\}$：当 $z = 0$ 时是单点集 $\\{0\\}$；当 $|z| = r > 0$ 时是以原点为圆心、半径为 $r$ 的圆周。"
+    },
+    {
+      "id": "m-eq-012",
+      "type": "single",
+      "difficulty": 3,
+      "tags": [
+        "商集泛性质",
+        "唯一性证明"
+      ],
+      "question": "在证明商集泛性质（$f = \\overline{f} \\circ \\pi$）的**唯一性**时，假设还有另一个函数 $g: X/{\\sim} \\to Y$ 也满足 $f = g \\circ \\pi$。最关键的一步推理是？",
+      "options": [
+        {
+          "key": "A",
+          "text": "证明 $\\pi$ 是双射，因此可以两边同时右乘 $\\pi^{-1}$"
+        },
+        {
+          "key": "B",
+          "text": "对任意等价类 $[x] \\in X/{\\sim}$，利用 $g([x]) = g(\\pi(x)) = (g \\circ \\pi)(x) = f(x) = \\overline{f}([x])$"
+        },
+        {
+          "key": "C",
+          "text": "证明 $f$ 是满射"
+        },
+        {
+          "key": "D",
+          "text": "用数学归纳法证明 $g = \\overline{f}$"
+        }
+      ],
+      "answer": "B",
+      "hint": "记住 $\\pi$ 一般不是双射，但它是满射——每个等价类都能写成 $\\pi(x)$。",
+      "explanation": "因为自然投射 $\\pi: X \\to X/{\\sim}$ 是满射，商集里的**每一个**元素都可以写成 $[x] = \\pi(x)$（$x \\in X$）。因此对任意 $[x] \\in X/{\\sim}$，都有 $g([x]) = g(\\pi(x)) = f(x) = \\overline{f}(\\pi(x)) = \\overline{f}([x])$，从而函数 $g$ 和 $\\overline{f}$ 在定义域的每一点上取值都相等，即 $g = \\overline{f}$。选项 A 错在 $\\pi$ 一般不是单射，没有逆映射。"
+    }
+  ]
+}

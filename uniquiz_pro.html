@@ -1,0 +1,2670 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UniQuiz Pro — 个人智能刷题机与错题本</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Fira Code"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX (Math Rendering) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Highlight.js (Code Highlighting) -->
+  <link id="hljs-light" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" />
+  <link id="hljs-dark" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" disabled />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Supabase JS（云端同步） -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    /* ============ Design tokens (Apple-ish motion) ============ */
+    :root {
+      --ease-spring: cubic-bezier(0.34, 1.16, 0.4, 1);
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    html { -webkit-tap-highlight-color: transparent; }
+    body {
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+      background-image: radial-gradient(1100px 520px at 8% -12%, rgba(99, 102, 241, 0.07), transparent 60%);
+      background-attachment: fixed;
+    }
+    html.dark body {
+      background-image:
+        radial-gradient(1200px 620px at 12% -12%, rgba(99, 102, 241, 0.20), transparent 58%),
+        radial-gradient(900px 520px at 100% 0%, rgba(56, 189, 248, 0.12), transparent 55%);
+    }
+
+    /* ============ Scrollbar ============ */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); background-clip: padding-box; }
+
+    /* ============ Smooth light/dark theme morph ============ */
+    body, aside, header, #main-content {
+      transition: background-color 0.5s var(--ease-smooth), border-color 0.5s var(--ease-smooth), color 0.3s var(--ease-smooth);
+    }
+
+    /* ============ Universal press feedback ============ */
+    #app button, #import-modal button, #backup-modal button, #quiz-config-modal button,
+    #prompt-modal button, #question-modal button, #confirm-modal button, #sync-modal button {
+      transition: transform 0.24s var(--ease-spring), background-color 0.22s var(--ease-smooth),
+        color 0.22s var(--ease-smooth), border-color 0.22s var(--ease-smooth), box-shadow 0.28s var(--ease-smooth), opacity 0.2s;
+    }
+    #app button:active:not(:disabled), #import-modal button:active:not(:disabled), #backup-modal button:active:not(:disabled),
+    #quiz-config-modal button:active:not(:disabled), #prompt-modal button:active:not(:disabled),
+    #question-modal button:active:not(:disabled), #confirm-modal button:active:not(:disabled),
+    #sync-modal button:active:not(:disabled) {
+      transform: scale(0.965);
+    }
+    input, select, textarea {
+      transition: border-color 0.2s var(--ease-smooth), box-shadow 0.25s var(--ease-smooth), background-color 0.3s var(--ease-smooth);
+    }
+
+    /* ============ View transition ============ */
+    @keyframes viewEnter {
+      from { opacity: 0; transform: translateY(10px) scale(0.992); }
+      to { opacity: 1; transform: none; }
+    }
+    .view-enter { animation: viewEnter 0.46s var(--ease-out) both; }
+
+    /* ============ Modal (spring in / soft out) ============ */
+    @keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes backdropOut { from { opacity: 1; } to { opacity: 0; } }
+    @keyframes modalIn { from { opacity: 0; transform: translateY(18px) scale(0.94); } to { opacity: 1; transform: none; } }
+    @keyframes modalOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(10px) scale(0.96); } }
+    .modal-backdrop-in { animation: backdropIn 0.3s var(--ease-smooth) both; }
+    .modal-backdrop-out { animation: backdropOut 0.22s var(--ease-smooth) both; }
+    .modal-panel-in { animation: modalIn 0.44s var(--ease-spring) both; }
+    .modal-panel-out { animation: modalOut 0.22s var(--ease-smooth) both; }
+
+    /* ============ Card lift (higher specificity than Tailwind utilities) ============ */
+    html .card-lift { transition: transform 0.38s var(--ease-out), box-shadow 0.38s var(--ease-out), background-color 0.25s var(--ease-smooth), border-color 0.25s var(--ease-smooth); }
+    html .card-lift:hover { transform: translateY(-3px); box-shadow: 0 20px 44px -22px rgba(15, 23, 42, 0.32); }
+    html.dark .card-lift:hover { box-shadow: 0 20px 44px -22px rgba(0, 0, 0, 0.7); }
+
+    /* ============ Toast ============ */
+    @keyframes toastIn { from { opacity: 0; transform: translateY(22px) scale(0.95); } to { opacity: 1; transform: none; } }
+    @keyframes toastOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(10px) scale(0.97); } }
+    .toast-enter { animation: toastIn 0.5s var(--ease-spring) both; }
+    .toast-leave { animation: toastOut 0.28s var(--ease-smooth) both; }
+
+    /* ============ Reveal (解析 / 提示 等内容的柔和浮现) ============ */
+    @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .anim-rise { animation: riseIn 0.42s var(--ease-out) both; }
+
+    /* ============ Rich content ============ */
+    .prose-content pre {
+      margin: 0.75rem 0;
+      padding: 0.875rem 1rem;
+      border-radius: 0.875rem;
+      overflow-x: auto;
+      font-size: 0.875rem;
+      line-height: 1.55;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .dark .prose-content pre {
+      background-color: #0d1117;
+      border-color: rgba(148, 163, 184, 0.15);
+    }
+    .prose-content :not(pre) > code {
+      padding: 0.15rem 0.35rem;
+      border-radius: 0.375rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      background-color: rgba(148, 163, 184, 0.18);
+    }
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 0.35rem 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300">
+
+  <!-- App Container -->
+  <div id="app" class="flex h-screen overflow-hidden">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-sm hidden lg:hidden" onclick="toggleSidebar(false)"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white/85 dark:bg-slate-900/70 backdrop-blur-xl backdrop-saturate-150 border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]">
+      <!-- Brand -->
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-500/30">
+            <i data-lucide="graduation-cap" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="font-bold text-sm leading-tight tracking-tight">UniQuiz Pro</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">智能刷题与错题本</div>
+          </div>
+        </div>
+        <button class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="toggleSidebar(false)">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Navigation -->
+      <nav class="flex-1 overflow-y-auto p-3 space-y-1">
+        <button data-nav="dashboard" onclick="navigate('dashboard')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>总览仪表盘</span>
+        </button>
+        <button data-nav="wrongbook" onclick="navigate('wrongbook')" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <div class="flex items-center gap-3">
+            <i data-lucide="book-x" class="w-4 h-4"></i>
+            <span>智能错题本</span>
+          </div>
+          <span id="nav-wrong-badge" class="hidden px-2 py-0.5 text-xs font-semibold rounded-full bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">0</span>
+        </button>
+        <button data-nav="bank" onclick="navigate('bank')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <i data-lucide="database" class="w-4 h-4"></i>
+          <span>题库与收藏夹</span>
+        </button>
+
+        <div class="pt-4 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">数据管理</div>
+        <button onclick="openImportModal()" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors">
+          <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+          <span>导入 JSON 题库</span>
+        </button>
+        <button onclick="openBackupModal()" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <i data-lucide="hard-drive-download" class="w-4 h-4"></i>
+          <span>备份与跨端同步</span>
+        </button>
+      </nav>
+
+      <!-- Bottom Controls -->
+      <div class="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+          <span class="text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
+            <i data-lucide="moon" class="w-3.5 h-3.5"></i> 深色模式
+          </span>
+          <button id="theme-toggle" onclick="toggleTheme()" class="relative inline-flex h-5 w-9 items-center rounded-full bg-slate-300 dark:bg-indigo-600 transition-colors">
+            <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform duration-300 ease-[cubic-bezier(0.34,1.16,0.4,1)] translate-x-1 dark:translate-x-4"></span>
+          </button>
+        </div>
+        <button id="sync-status" onclick="openSyncSettings()" title="配置云端同步 / 输入同步码" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-medium text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <i data-lucide="cloud-off" class="w-3.5 h-3.5"></i><span>本地模式</span>
+        </button>
+        <div class="text-[11px] text-center text-slate-400 dark:text-slate-500">
+          IndexedDB 本地存储 · Schema v1.0
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <!-- Top Header -->
+      <header class="h-16 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl backdrop-saturate-150 border-b border-slate-200 dark:border-slate-800 px-4 lg:px-8 flex items-center justify-between shrink-0 z-20">
+        <div class="flex items-center gap-3 min-w-0">
+          <button class="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="toggleSidebar(true)">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <h1 id="page-title" class="text-base lg:text-lg font-semibold truncate">总览仪表盘</h1>
+        </div>
+        <div id="header-actions" class="flex items-center gap-2"></div>
+      </header>
+
+      <!-- Scrollable View Content -->
+      <main id="main-content" class="flex-1 overflow-y-auto p-4 lg:p-8">
+        <!-- Dynamic views injected here -->
+      </main>
+    </div>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+
+  <!-- Import JSON Modal -->
+  <div id="import-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-150 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-semibold">导入 JSON 题库 (Schema v1.0)</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">支持选择本地 .json 文件，或直接粘贴 AI 生成的代码块</p>
+        </div>
+        <button onclick="closeModal('import-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-4">
+        <!-- Drag & Drop Area -->
+        <label id="drop-zone" class="flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer hover:border-indigo-500 dark:hover:border-indigo-400 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/5 transition-colors">
+          <i data-lucide="upload-cloud" class="w-8 h-8 text-indigo-500 mb-2"></i>
+          <span class="text-sm font-medium">点击选择或拖拽 .json 文件到此处</span>
+          <span class="text-xs text-slate-400 mt-1">自动剥离 Markdown 代码块外壳并校验公式转义</span>
+          <input type="file" id="json-file-input" accept=".json,.txt" class="hidden" onchange="handleJsonFileSelect(event)" />
+        </label>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">或直接粘贴 JSON 文本：</label>
+          <textarea id="json-paste-input" rows="7" placeholder='{"schemaVersion": "1.0", "questions": [...]}' class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <!-- Classification target -->
+        <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 space-y-3">
+          <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">归类方式</div>
+          <div class="flex flex-wrap items-center gap-4 text-sm">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="import-classify" value="manual" checked onchange="updateImportClassifyUI()" class="text-indigo-600 focus:ring-indigo-500" />
+              <span>归类到我指定的课程 / 章节</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="import-classify" value="meta" onchange="updateImportClassifyUI()" class="text-indigo-600 focus:ring-indigo-500" />
+              <span>使用 JSON 中的 meta 分类</span>
+            </label>
+          </div>
+          <div id="import-target-fields" class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">目标课程</label>
+              <input id="import-subject" list="import-subject-list" oninput="updateImportChapterList()" placeholder="选择或输入新课程名" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <datalist id="import-subject-list"></datalist>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">目标章节</label>
+              <input id="import-chapter" list="import-chapter-list" placeholder="选择或输入新章节名" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <datalist id="import-chapter-list"></datalist>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">导入方式</div>
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="import-mode" value="merge" checked class="text-indigo-600 focus:ring-indigo-500" />
+            <span>合并更新（同 ID 覆盖，保留其他题与进度）</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="import-mode" value="replace" class="text-indigo-600 focus:ring-indigo-500" />
+            <span>覆盖同章节（替换该章节原有题目）</span>
+          </label>
+        </div>
+
+        <div id="import-error-box" class="hidden p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs whitespace-pre-wrap"></div>
+      </div>
+      <div class="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 bg-slate-50/50 dark:bg-slate-900/50">
+        <button onclick="closeModal('import-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800">取消</button>
+        <button onclick="processJsonImport()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">校验并导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backup & Sync Modal -->
+  <div id="backup-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-150 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-lg font-semibold">数据备份与跨端同步</h2>
+        <button onclick="closeModal('backup-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-5">
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+          <div class="font-medium text-sm flex items-center gap-2">
+            <i data-lucide="download" class="w-4 h-4 text-indigo-500"></i> 导出全量备份
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">包含所有题库、错题本、个人笔记、收藏状态与刷题统计。可用于 Windows PC 与 iPad 之间同步。</p>
+          <button onclick="exportFullBackup()" class="mt-1 px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white">下载备份文件 (.json)</button>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+          <div class="font-medium text-sm flex items-center gap-2">
+            <i data-lucide="upload" class="w-4 h-4 text-emerald-500"></i> 恢复备份文件
+          </div>
+          <div class="flex flex-col gap-1.5 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="backup-mode" value="merge" checked />
+              <span>合并恢复（保留现有数据并合入备份）</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="backup-mode" value="overwrite" />
+              <span>完全覆盖（清空当前设备数据后恢复备份）</span>
+            </label>
+          </div>
+          <label class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
+            <span>选择备份 .json 文件</span>
+            <input type="file" accept=".json" class="hidden" onchange="importFullBackup(event)" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quiz Config Modal -->
+  <div id="quiz-config-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-150 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-lg font-semibold">开始刷题配置</h2>
+        <button onclick="closeModal('quiz-config-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div id="quiz-config-target" class="text-sm font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2 rounded-xl"></div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">刷题模式</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="cursor-pointer border border-slate-200 dark:border-slate-700 rounded-xl p-3 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/50 dark:has-[:checked]:bg-indigo-500/10">
+              <input type="radio" name="quiz-mode" value="practice" checked class="sr-only" />
+              <div class="text-sm font-semibold">练习模式</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">即做即判分，随时看解析</div>
+            </label>
+            <label class="cursor-pointer border border-slate-200 dark:border-slate-700 rounded-xl p-3 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/50 dark:has-[:checked]:bg-indigo-500/10">
+              <input type="radio" name="quiz-mode" value="exam" class="sr-only" />
+              <div class="text-sm font-semibold">测验模式</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">交卷后统一判分出报告</div>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">难度筛选</label>
+            <select id="config-difficulty" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+              <option value="all">全部难度</option>
+              <option value="1">基础 (★)</option>
+              <option value="2">进阶 (★★)</option>
+              <option value="3">挑战 (★★★)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">题型筛选</label>
+            <select id="config-type" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+              <option value="all">全部题型</option>
+              <option value="single">单选题</option>
+              <option value="multiple">多选题</option>
+              <option value="boolean">判断题</option>
+              <option value="short">简答/证明</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 text-sm cursor-pointer">
+          <input type="checkbox" id="config-shuffle" class="rounded text-indigo-600 focus:ring-indigo-500" />
+          <span>随机打乱题目顺序</span>
+        </label>
+      </div>
+      <div class="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <button onclick="closeModal('quiz-config-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">取消</button>
+        <button onclick="launchConfiguredQuiz()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">开始答题</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Prompt Modal (text input, replaces native prompt) -->
+  <div id="prompt-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-150 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+      <h3 id="prompt-title" class="text-base font-semibold">请输入</h3>
+      <input id="prompt-input" type="text" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <p id="prompt-hint" class="hidden text-xs text-rose-500"></p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="prompt-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">取消</button>
+        <button id="prompt-ok" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Question Editor Modal (manual create / edit) -->
+  <div id="question-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-150 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <h2 id="question-modal-title" class="text-lg font-semibold">新建题目</h2>
+        <button onclick="closeModal('question-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="question-modal-body" class="p-6 overflow-y-auto space-y-4"></div>
+      <div class="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
+        <button onclick="closeModal('question-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800">取消</button>
+        <button onclick="saveQuestionFromModal()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">保存题目</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Modal (No native confirm/alert) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-150 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+      <h3 id="confirm-title" class="text-base font-semibold">确认操作</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 dark:text-slate-300"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">取消</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sync Settings Modal（输入同步码） -->
+  <div id="sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-150 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold flex items-center gap-2">
+          <i data-lucide="cloud" class="w-4 h-4 text-indigo-500"></i> 云端同步
+        </h3>
+        <button onclick="closeModal('sync-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+        在每台设备输入相同的「同步码」，即可让电脑与 iPad 共享同一份题库、进度与错题本。
+      </p>
+      <div class="space-y-3">
+        <label class="block">
+          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">同步码</span>
+          <input id="sync-code-input" type="text" autocomplete="off" spellcheck="false" placeholder="输入你的同步码，例如 my-study-2026"
+            class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+        </label>
+        <details class="text-xs">
+          <summary class="cursor-pointer text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 select-none">高级设置（项目地址 / 匿名 Key）</summary>
+          <div class="mt-3 space-y-3">
+            <label class="block">
+              <span class="text-xs font-medium text-slate-600 dark:text-slate-300">项目 URL</span>
+              <input id="sync-url-input" type="text" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co"
+                class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+            </label>
+            <label class="block">
+              <span class="text-xs font-medium text-slate-600 dark:text-slate-300">匿名 Key（anon / publishable）</span>
+              <input id="sync-anon-input" type="text" autocomplete="off" spellcheck="false" placeholder="sb_publishable_..."
+                class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+            </label>
+          </div>
+        </details>
+      </div>
+      <p id="sync-modal-status" class="text-xs text-slate-400 dark:text-slate-500"></p>
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button onclick="clearSyncSettings()" class="px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">清除配置</button>
+        <div class="flex gap-2">
+          <button onclick="closeModal('sync-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">取消</button>
+          <button onclick="saveSyncSettings()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">保存并同步</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ================= APPLICATION LOGIC ================= -->
+  <script>
+    // =========================================================
+    // 1. IndexedDB Persistence Layer
+    // =========================================================
+    const DB_NAME = 'UniQuizProDB';
+    const DB_VERSION = 1;
+    let db = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains('questions')) {
+            const qStore = database.createObjectStore('questions', { keyPath: 'id' });
+            qStore.createIndex('subject', 'subject', { unique: false });
+            qStore.createIndex('chapter', 'chapter', { unique: false });
+          }
+          if (!database.objectStoreNames.contains('progress')) {
+            // keyPath: question id -> { id, attempts, wrongCount, lastWrongAt, lastUserAnswer, mastered, bookmarked, note, lastCorrect }
+            database.createObjectStore('progress', { keyPath: 'id' });
+          }
+          if (!database.objectStoreNames.contains('history')) {
+            database.createObjectStore('history', { keyPath: 'id', autoIncrement: true });
+          }
+          if (!database.objectStoreNames.contains('meta')) {
+            database.createObjectStore('meta', { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = () => { db = req.result; resolve(db); };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // ---------- Raw primitives ----------
+    function idbGetAllRaw(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function idbGetRaw(storeName, key) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function idbPutRaw(storeName, value) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).put(value);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // ---------- Sync-aware wrappers（全应用统一走这里）----------
+    // 这些 store 需要与云端同步；history 仅本地使用。
+    const SYNCED_STORES = new Set(['questions', 'progress', 'meta']);
+    const keyPathOf = (storeName) => (storeName === 'meta' ? 'key' : 'id');
+
+    // 读取：自动过滤「删除墓碑」，调用方无感
+    async function idbGetAll(storeName) {
+      const rows = await idbGetAllRaw(storeName);
+      return rows.filter(r => !r.deleted);
+    }
+
+    // 写入：打上 updated_at 并标记未删除，然后异步推送云端
+    async function idbPut(storeName, value) {
+      const rec = { ...value, deleted: false, updated_at: new Date().toISOString() };
+      await idbPutRaw(storeName, rec);
+      scheduleCloudUpsert(storeName, rec);
+      return rec;
+    }
+
+    // 删除：改写「墓碑」（deleted=true），这样删除动作也能同步到其它设备
+    async function idbDelete(storeName, key) {
+      const kp = keyPathOf(storeName);
+      const existing = await idbGetRaw(storeName, key);
+      const tombstone = { ...(existing || { [kp]: key }), deleted: true, updated_at: new Date().toISOString() };
+      await idbPutRaw(storeName, tombstone);
+      scheduleCloudUpsert(storeName, tombstone);
+    }
+
+    // 清空：逐个写墓碑，保证云端同步删除
+    async function idbClear(storeName) {
+      const rows = await idbGetAllRaw(storeName);
+      const now = new Date().toISOString();
+      for (const r of rows) {
+        const tombstone = { ...r, deleted: true, updated_at: now };
+        await idbPutRaw(storeName, tombstone);
+        scheduleCloudUpsert(storeName, tombstone);
+      }
+    }
+
+    // =========================================================
+    // 1b. Supabase 云端同步（无需登录 · 单用户自用）
+    // =========================================================
+    // ↓↓↓ 默认配置：URL 与匿名 Key 属公开信息；同步码请勿写死在此（用 App 内「云端同步」输入）↓↓↓
+    const CLOUD_CONFIG = {
+      url: 'https://jwfboztxyihlqwnslkde.supabase.co',
+      anonKey: 'sb_publishable_4D2apP5DwDBIXZrVDCPWlQ_DlCntC9f',
+      syncKey: ''
+    };
+    // ↑↑↑ 未填写时网页会自动回退为「本地模式」，所有功能照常可用 ↑↑↑
+
+    // 运行时覆盖（输入同步码后写入 localStorage，优先级高于上面的默认值）
+    const LS_KEYS = { url: 'uq_cloud_url', anonKey: 'uq_cloud_anon', syncKey: 'uq_cloud_sync' };
+
+    function loadCloudOverrides() {
+      const o = {};
+      try {
+        Object.keys(LS_KEYS).forEach(k => {
+          const v = localStorage.getItem(LS_KEYS[k]);
+          if (v) o[k] = v;
+        });
+      } catch (e) { /* localStorage 不可用时忽略 */ }
+      return o;
+    }
+
+    // 兼容用户直接粘贴 REST 地址的情况
+    function normalizeCloudUrl(u) {
+      return (u || '').trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
+    }
+
+    let activeCloud = { ...CLOUD_CONFIG };
+    function refreshActiveCloud() {
+      const o = loadCloudOverrides();
+      activeCloud = {
+        url: normalizeCloudUrl(o.url || CLOUD_CONFIG.url),
+        anonKey: o.anonKey || CLOUD_CONFIG.anonKey,
+        syncKey: o.syncKey || CLOUD_CONFIG.syncKey
+      };
+      return activeCloud;
+    }
+
+    const CLOUD_TABLES = { questions: 'uq_questions', progress: 'uq_progress', meta: 'uq_meta' };
+    const ROW_FIELDS = {
+      questions: ['id', 'subject', 'chapter', 'type', 'difficulty', 'tags', 'question', 'options', 'answer', 'hint', 'explanation'],
+      progress: ['id', 'attempts', 'wrongCount', 'lastWrongAt', 'lastUserAnswer', 'mastered', 'bookmarked', 'note', 'lastCorrect'],
+      meta: ['key', 'value']
+    };
+    // 本地 camelCase 字段 → 云端 snake_case 列名
+    const COL_MAP = {
+      questions: {},
+      progress: { wrongCount: 'wrong_count', lastWrongAt: 'last_wrong_at', lastUserAnswer: 'last_user_answer', lastCorrect: 'last_correct' },
+      meta: {}
+    };
+
+    let cloudClient = null;
+    let cloudReady = false;
+    let syncState = 'local'; // local | syncing | synced | offline
+    let lastSyncAt = null;
+    let lastPullAt = 0;
+    const pendingUpserts = new Map();
+    let flushTimer = null;
+    let flushing = false;
+
+    function isCloudConfigured() {
+      const c = activeCloud;
+      return /^https?:\/\//.test(c.url) && !c.url.includes('PASTE_') &&
+        !!c.anonKey && c.anonKey.length > 20 && !c.anonKey.includes('PASTE_') &&
+        !!c.syncKey && !c.syncKey.includes('PASTE_');
+    }
+
+    function initCloud() {
+      refreshActiveCloud();
+      if (!isCloudConfigured() || !window.supabase || !window.supabase.createClient) {
+        cloudClient = null;
+        cloudReady = false;
+        setSyncState('local');
+        return false;
+      }
+      try {
+        cloudClient = window.supabase.createClient(activeCloud.url, activeCloud.anonKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+          global: { headers: { 'x-sync-key': activeCloud.syncKey } }
+        });
+        cloudReady = true;
+        setSyncState('syncing');
+        return true;
+      } catch (e) {
+        console.warn('[cloud] 初始化失败', e);
+        cloudClient = null;
+        cloudReady = false;
+        setSyncState('local');
+        return false;
+      }
+    }
+
+    function toRow(store, rec) {
+      const map = COL_MAP[store];
+      const row = {};
+      ROW_FIELDS[store].forEach(f => {
+        const col = map[f] || f;
+        row[col] = rec[f] === undefined ? null : rec[f];
+      });
+      row.updated_at = rec.updated_at || new Date().toISOString();
+      row.deleted = !!rec.deleted;
+      return row;
+    }
+
+    function fromRow(store, row) {
+      const map = COL_MAP[store];
+      const rec = {};
+      ROW_FIELDS[store].forEach(f => { rec[f] = row[map[f] || f]; });
+      rec.updated_at = row.updated_at;
+      rec.deleted = !!row.deleted;
+      return rec;
+    }
+
+    function setSyncState(next) {
+      syncState = next;
+      const el = document.getElementById('sync-status');
+      if (!el) return;
+      const map = {
+        local: ['cloud-off', '本地模式（未配置云端）', 'text-slate-400'],
+        syncing: ['refresh-cw', '同步中…', 'text-indigo-500'],
+        synced: ['cloud-check', lastSyncAt ? '已同步 ' + lastSyncAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已同步', 'text-emerald-500'],
+        offline: ['cloud-off', '离线，稍后自动重试', 'text-amber-500']
+      };
+      const [icon, text, cls] = map[next] || map.local;
+      el.className = `w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-medium ${cls} hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors`;
+      el.innerHTML = `<i data-lucide="${icon}" class="w-3.5 h-3.5"></i><span>${text}</span>`;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function scheduleCloudUpsert(store, rec) {
+      if (!cloudReady || !SYNCED_STORES.has(store)) return;
+      if (store === 'meta' && rec.key === 'theme') return; // 主题偏好保留在本设备
+      const kp = keyPathOf(store);
+      pendingUpserts.set(`${store}:${rec[kp]}`, { store, rec });
+      if (flushTimer) clearTimeout(flushTimer);
+      flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 600);
+    }
+
+    async function flushNow() {
+      if (!cloudReady || flushing || pendingUpserts.size === 0) return;
+      flushing = true;
+      const batch = Array.from(pendingUpserts.values());
+      pendingUpserts.clear();
+      try {
+        setSyncState('syncing');
+        const byStore = {};
+        batch.forEach(({ store, rec }) => {
+          if (!byStore[store]) byStore[store] = [];
+          byStore[store].push(toRow(store, rec));
+        });
+        for (const store of Object.keys(byStore)) {
+          const { error } = await cloudClient.from(CLOUD_TABLES[store]).upsert(byStore[store], { onConflict: keyPathOf(store) });
+          if (error) throw error;
+        }
+        lastSyncAt = new Date();
+        setSyncState('synced');
+      } catch (e) {
+        console.warn('[cloud] 推送失败，稍后重试', e);
+        batch.forEach(({ store, rec }) => {
+          pendingUpserts.set(`${store}:${rec[keyPathOf(store)]}`, { store, rec });
+        });
+        setSyncState('offline');
+        if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 8000);
+      } finally {
+        flushing = false;
+      }
+    }
+
+    // 拉取云端 → 本地：按 updated_at 做「后写覆盖」合并，本地较新的则回推
+    async function cloudPull() {
+      if (!cloudReady) return;
+      lastPullAt = Date.now();
+      setSyncState('syncing');
+      try {
+        let changed = false;
+        for (const store of Object.keys(CLOUD_TABLES)) {
+          const { data, error } = await cloudClient.from(CLOUD_TABLES[store]).select('*');
+          if (error) throw error;
+          const kp = keyPathOf(store);
+          for (const row of (data || [])) {
+            if (store === 'meta' && row[kp] === 'theme') continue; // 主题偏好不同步
+            const local = await idbGetRaw(store, row[kp]);
+            const remoteTime = Date.parse(row.updated_at) || 0;
+            const localTime = local ? (Date.parse(local.updated_at) || 0) : -1;
+            if (!local || remoteTime > localTime) {
+              await idbPutRaw(store, fromRow(store, row));
+              changed = true;
+            } else if (localTime > remoteTime) {
+              scheduleCloudUpsert(store, local);
+            }
+          }
+        }
+        if (changed) await loadAllData();
+        await flushNow();
+        if (syncState !== 'offline') setSyncState('synced');
+      } catch (e) {
+        console.warn('[cloud] 拉取失败', e);
+        setSyncState('offline');
+      }
+    }
+
+    async function manualSync() {
+      if (!cloudReady) {
+        openSyncSettings();
+        return;
+      }
+      setSyncState('syncing');
+      await cloudPull();
+      await flushNow();
+      await loadAllData();
+      if (state.view !== 'quiz') navigate(state.view);
+      if (syncState === 'synced') showToast('已与云端同步', 'success');
+    }
+
+    // ------- 同步设置弹窗：运行时输入同步码 -------
+    function openSyncSettings() {
+      refreshActiveCloud();
+      const fill = (id, val) => { const el = document.getElementById(id); if (el) el.value = (val && !val.includes('PASTE_')) ? val : ''; };
+      fill('sync-code-input', activeCloud.syncKey);
+      fill('sync-url-input', activeCloud.url);
+      fill('sync-anon-input', activeCloud.anonKey);
+      const st = document.getElementById('sync-modal-status');
+      if (st) {
+        st.textContent = cloudReady
+          ? '当前状态：已连接云端，会自动双向同步'
+          : '当前状态：本地模式（尚未输入同步码）';
+      }
+      openModal('sync-modal');
+      setTimeout(() => { const i = document.getElementById('sync-code-input'); if (i) i.focus(); }, 60);
+    }
+
+    async function saveSyncSettings() {
+      const code = document.getElementById('sync-code-input').value.trim();
+      const url = document.getElementById('sync-url-input').value.trim();
+      const anon = document.getElementById('sync-anon-input').value.trim();
+      try {
+        code ? localStorage.setItem(LS_KEYS.syncKey, code) : localStorage.removeItem(LS_KEYS.syncKey);
+        url ? localStorage.setItem(LS_KEYS.url, url) : localStorage.removeItem(LS_KEYS.url);
+        anon ? localStorage.setItem(LS_KEYS.anonKey, anon) : localStorage.removeItem(LS_KEYS.anonKey);
+      } catch (e) { /* 忽略写入失败 */ }
+      closeModal('sync-modal');
+      if (!initCloud()) {
+        showToast('同步码 / 配置不完整，仍为本地模式', 'info');
+        return;
+      }
+      setSyncState('syncing');
+      await cloudPull();
+      await flushNow();
+      await loadAllData();
+      if (state.view !== 'quiz') navigate(state.view);
+      showToast(syncState === 'synced' ? '已连接并同步' : '已保存，联网后将自动同步', syncState === 'synced' ? 'success' : 'info');
+    }
+
+    function clearSyncSettings() {
+      try { Object.values(LS_KEYS).forEach(k => localStorage.removeItem(k)); } catch (e) { /* 忽略 */ }
+      cloudClient = null;
+      cloudReady = false;
+      pendingUpserts.clear();
+      setSyncState('local');
+      closeModal('sync-modal');
+      showToast('已清除云端配置，回到本地模式', 'info');
+    }
+
+    // 网络恢复 / 页面重新可见时自动补同步
+    window.addEventListener('online', () => { if (cloudReady) flushNow(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || !cloudReady) return;
+      if (Date.now() - lastPullAt < 60000) return;
+      cloudPull();
+    });
+    window.addEventListener('pagehide', () => { if (cloudReady && pendingUpserts.size) flushNow(); });
+
+    // =========================================================
+    // 2. Global App State
+    // =========================================================
+    const state = {
+      view: 'dashboard', // 'dashboard' | 'wrongbook' | 'bank' | 'quiz' | 'report'
+      questions: [],
+      progressMap: {},
+      history: [],
+      theme: 'light',
+      taxonomy: { subjects: [] }, // 用户自定义课程/章节结构
+      pendingQuizQuestions: [],
+      pendingQuizTitle: '',
+      // Active Quiz Session
+      quiz: {
+        title: '',
+        mode: 'practice',
+        questions: [],
+        index: 0,
+        answers: {},     // qid -> user answer
+        submitted: {},   // qid -> boolean (or 'correct'/'wrong' for short)
+        shortDrafts: {}, // qid -> text
+        showHint: {},    // qid -> boolean
+        timerSec: 0,
+        timerId: null
+      }
+    };
+
+    // =========================================================
+    // 3. Built-in Sample Datasets (Math & C/C++)
+    // =========================================================
+    const SAMPLE_DATASETS = [
+      {
+        schemaVersion: "1.0",
+        meta: {
+          subject: "Basic Concepts in Mathematics",
+          chapter: "Ch3. Sequences and Limits",
+          author: "UniQuiz Built-in",
+          createdAt: "2026-12-30"
+        },
+        questions: [
+          {
+            id: "math-seq-001",
+            type: "single",
+            difficulty: 2,
+            tags: ["epsilon-N", "极限定义"],
+            question: "数列极限 $\\lim_{n \\to \\infty} a_n = L$ 的严格 $\\varepsilon\\text{-}N$ 定义是下列哪一项？",
+            options: [
+              { key: "A", text: "$\\exists \\varepsilon > 0, \\forall N \\in \\mathbb{N}, \\forall n > N, |a_n - L| < \\varepsilon$" },
+              { key: "B", text: "$\\forall \\varepsilon > 0, \\exists N \\in \\mathbb{N}, \\forall n > N, |a_n - L| < \\varepsilon$" },
+              { key: "C", text: "$\\forall N \\in \\mathbb{N}, \\exists \\varepsilon > 0, \\forall n > N, |a_n - L| < \\varepsilon$" },
+              { key: "D", text: "$\\forall \\varepsilon > 0, \\forall n \\in \\mathbb{N}, \\exists N > n, |a_n - L| < \\varepsilon$" }
+            ],
+            answer: "B",
+            hint: "注意量词的顺序：先任给一个精度 $\\varepsilon > 0$，再存在一个门槛 $N$，使得门槛之后的所有 $n$ 都满足误差小于 $\\varepsilon$。",
+            explanation: "正确答案是 **B**。\n- **A** 将 $\\varepsilon$ 和 $N$ 的量词写反了，表示“存在某个误差界”，完全无法刻画收敛。\n- **C** 也是量词顺序错误，先固定 $N$ 再找 $\\varepsilon$ 等价于说 tail 有界，而非收敛。\n- **D** 对每个 $n$ 找更大的 $N$ 且不要求“此后所有项”，无法排除振荡数列。"
+          },
+          {
+            id: "math-seq-002",
+            type: "multiple",
+            difficulty: 2,
+            tags: ["单调有界定理", "收敛性质"],
+            question: "关于实数列 $\{a_n\}$，下列说法中**正确**的有：",
+            options: [
+              { key: "A", text: "若 $\{a_n\}$ 收敛，则 $\{a_n\}$ 一定有界。" },
+              { key: "B", text: "若 $\{a_n\}$ 有界，则 $\{a_n\}$ 一定收敛。" },
+              { key: "C", text: "若 $\{a_n\}$ 单调递增且有上界，则 $\{a_n\}$ 必收敛于其上确界 $\\sup\\{a_n\\}$。" },
+              { key: "D", text: "若 $|a_n|$ 收敛，则 $a_n$ 一定收敛。" }
+            ],
+            answer: ["A", "C"],
+            hint: "对 B 和 D 可以尝试构造正负交替的振荡数列作为反例，例如 $a_n = (-1)^n$。",
+            explanation: "正确答案是 **A, C**。\n- **A 正确**：收敛数列必有界。\n- **B 错误**：反例 $a_n = (-1)^n$ 有界但不收敛。\n- **C 正确**：这是实数完备性的核心定理（单调有界定理）。\n- **D 错误**：反例 $a_n = (-1)^n$，此时 $|a_n| = 1 \\to 1$ 收敛，但 $a_n$ 本身发散。"
+          },
+          {
+            id: "math-seq-003",
+            type: "boolean",
+            difficulty: 1,
+            tags: ["复数单位根", "代数"],
+            question: "对于任意正整数 $n \\ge 2$，所有 $n$ 次复数单位根 $\\omega_k = e^{2\\pi i k / n} \\ (k = 0, 1, \\dots, n-1)$ 之和等于 $0$。",
+            options: [],
+            answer: true,
+            hint: "可以利用等比数列求和公式，或者韦达定理（$z^n - 1 = 0$ 的 $z^{n-1}$ 项系数）。",
+            explanation: "判断为 **正确**。\n$n$ 次单位根是多项式 $z^n - 1 = 0$ 的全部 $n$ 个根。由韦达定理，当 $n \\ge 2$ 时，$z^{n-1}$ 项的系数为 $0$，因此所有根之和等于 $0$。"
+          },
+          {
+            id: "math-seq-004",
+            type: "short",
+            difficulty: 3,
+            tags: ["epsilon-N", "证明"],
+            question: "请用 $\\varepsilon\\text{-}N$ 定义证明：$$\\lim_{n \\to \\infty} \\frac{2n+1}{n+3} = 2$$",
+            options: [],
+            answer: "任给 $\\varepsilon > 0$，考察 $|a_n - 2| = \\left|\\frac{2n+1}{n+3} - 2\\right| = \\frac{5}{n+3} < \\frac{5}{n}$。\n取 $N = \\left\\lceil \\frac{5}{\\varepsilon} \\right\\rceil$，则当 $n > N$ 时，有 $|a_n - 2| < \\frac{5}{n} < \\frac{5}{N} \\le \\varepsilon$。\n故 $\\lim_{n \\to \\infty} \\frac{2n+1}{n+3} = 2$。",
+            hint: "先化简 $\\left|\\frac{2n+1}{n+3} - 2\\right|$，再适当放大分母（如 $n+3 > n$）以便反解 $N$。",
+            explanation: "证明的关键是**分析草稿 + 正式书写**：先对绝对值通分得到 $\\frac{5}{n+3}$，利用放大不等式 $\\frac{5}{n+3} < \\frac{5}{n} < \\varepsilon$ 解出 $n > \\frac{5}{\\varepsilon}$，从而明确取定 $N = \\lceil 5/\\varepsilon \\rceil$。"
+          }
+        ]
+      },
+      {
+        schemaVersion: "1.0",
+        meta: {
+          subject: "C/C++ Programming",
+          chapter: "Ch2. Pointers & Time Complexity",
+          author: "UniQuiz Built-in",
+          createdAt: "2026-12-30"
+        },
+        questions: [
+          {
+            id: "cs-ptr-001",
+            type: "single",
+            difficulty: 2,
+            tags: ["C语言", "指针", "字符串"],
+            question: "阅读以下 C 语言代码，程序的输出是什么？\n```c\n#include <stdio.h>\nint main() {\n    char str[] = \"Uni\\0Quiz\";\n    char *p = str;\n    printf(\"%s %zu\", p, sizeof(str));\n    return 0;\n}\n```",
+            options: [
+              { key: "A", text: "`Uni 9`" },
+              { key: "B", text: "`Uni 4`" },
+              { key: "C", text: "`UniQuiz 9`" },
+              { key: "D", text: "`Uni 8`" }
+            ],
+            answer: "A",
+            hint: "注意 `printf(\"%s\")` 遇到 `\\0` 会停止输出，而 `sizeof(str)` 计算的是整个字符数组占用的字节数（包含末尾隐含的 `\\0`）。",
+            explanation: "正确答案是 **A (`Uni 9`)**。\n- `%s` 输出从首地址开始直到遇到第一个 `'\\0'` 结束，所以输出 `Uni`。\n- 数组 `str` 包含 `'U','n','i','\\0','Q','u','i','z','\\0'` 共 **9** 个字符，`sizeof(str)` 返回 `9`。"
+          },
+          {
+            id: "cs-tc-002",
+            type: "single",
+            difficulty: 2,
+            tags: ["时间复杂度", "算法分析"],
+            question: "以下函数的时间复杂度（Big-O）是多少？\n```c\nvoid func(int n) {\n    for (int i = 1; i < n; i *= 2) {\n        for (int j = 0; j < i; j++) {\n            // O(1) operation\n        }\n    }\n}\n```",
+            options: [
+              { key: "A", text: "$O(n \\log n)$" },
+              { key: "B", text: "$O(n)$" },
+              { key: "C", text: "$O(n^2)$" },
+              { key: "D", text: "$O(\\log n)$" }
+            ],
+            answer: "B",
+            hint: "不要看到两层循环就直接乘起来！把内层循环执行次数按 $i = 1, 2, 4, 8, \\dots$ 求和。",
+            explanation: "正确答案是 **$O(n)$**。\n内层循环的执行次数是一个等比数列：$1 + 2 + 4 + \\dots + 2^k$（其中 $2^k < n$），其和为 $2^{k+1} - 1 < 2n$，因此总时间复杂度是 **$O(n)$**。"
+          },
+          {
+            id: "cs-ptr-003",
+            type: "boolean",
+            difficulty: 1,
+            tags: ["指针", "内存安全"],
+            question: "在 C 语言中，函数可以安全地返回一个**非静态局部变量（local variable）**的地址（指针）。",
+            options: [],
+            answer: false,
+            hint: "考虑局部变量存储在栈（stack）上，函数返回后该栈帧会发生什么。",
+            explanation: "判断为 **错误**。\n非静态局部变量存储在栈内存中，函数返回时其栈帧会被销毁，返回的指针将成为**悬垂指针（dangling pointer）**，解引用会导致未定义行为（UB）。"
+          }
+        ]
+      }
+    ];
+
+    // =========================================================
+    // 4. Utility Helpers (UI, Markdown, KaTeX, Highlight.js)
+    // =========================================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+      };
+      el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-2xl text-sm font-medium shadow-xl shadow-slate-900/10 dark:shadow-black/40 ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.classList.remove('toast-enter');
+        el.classList.add('toast-leave');
+        setTimeout(() => el.remove(), 280);
+      }, 2600);
+    }
+
+    function customConfirm(title, message) {
+      return new Promise((resolve) => {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        openModal('confirm-modal');
+        const okBtn = document.getElementById('confirm-ok');
+        const cancelBtn = document.getElementById('confirm-cancel');
+        const cleanup = (res) => {
+          closeModal('confirm-modal');
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          resolve(res);
+        };
+        okBtn.onclick = () => cleanup(true);
+        cancelBtn.onclick = () => cleanup(false);
+      });
+    }
+
+    function customPrompt(title, defaultValue = '', hint = '') {
+      return new Promise((resolve) => {
+        document.getElementById('prompt-title').textContent = title;
+        const input = document.getElementById('prompt-input');
+        const hintEl = document.getElementById('prompt-hint');
+        input.value = defaultValue;
+        hintEl.textContent = hint;
+        hintEl.classList.add('hidden');
+        openModal('prompt-modal');
+        setTimeout(() => { input.focus(); input.select(); }, 60);
+        const okBtn = document.getElementById('prompt-ok');
+        const cancelBtn = document.getElementById('prompt-cancel');
+        const cleanup = (res) => {
+          closeModal('prompt-modal');
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          input.onkeydown = null;
+          resolve(res);
+        };
+        const tryOk = () => {
+          const v = input.value.trim();
+          if (!v) {
+            hintEl.textContent = '内容不能为空';
+            hintEl.classList.remove('hidden');
+            return;
+          }
+          cleanup(v);
+        };
+        okBtn.onclick = tryOk;
+        cancelBtn.onclick = () => cleanup(null);
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); tryOk(); }
+          else if (e.key === 'Escape') cleanup(null);
+        };
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // Escape for use inside a double-quoted HTML attribute (e.g. value="...")
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/"/g, '&quot;');
+    }
+
+    // Build a safe single-quoted JS string literal embedded in an onclick="..." attribute
+    function jsArg(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'");
+    }
+
+    // Simple Markdown renderer preserving LaTeX & fenced code blocks
+    function renderRichText(text) {
+      if (!text) return '';
+      const codeBlocks = [];
+      // 1. Extract fenced code blocks
+      let html = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        const safeCode = escapeHtml(code.replace(/\n$/, ''));
+        codeBlocks.push(`<pre><code class="language-${lang || 'plaintext'}">${safeCode}</code></pre>`);
+        return `__CODE_BLOCK_${idx}__`;
+      });
+      // 2. Escape remaining HTML safely (preserve math delimiters)
+      html = escapeHtml(html);
+      // 3. Inline code
+      html = html.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`);
+      // 4. Bold
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      // 5. Bullet list lines & newlines
+      html = html.replace(/\n/g, '<br />');
+      // 6. Restore code blocks
+      html = html.replace(/__CODE_BLOCK_(\d+)__/g, (_, idx) => codeBlocks[idx]);
+      return html;
+    }
+
+    function enhanceRenderedContent(rootEl) {
+      if (!rootEl) return;
+      // Highlight code blocks
+      if (window.hljs) {
+        rootEl.querySelectorAll('pre code').forEach((block) => {
+          hljs.highlightElement(block);
+        });
+      }
+      // Render KaTeX math
+      if (window.renderMathInElement) {
+        try {
+          renderMathInElement(rootEl, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '$', right: '$', display: false },
+              { left: '\\(', right: '\\)', display: false },
+              { left: '\\[', right: '\\]', display: true }
+            ],
+            throwOnError: false
+          });
+        } catch (err) {
+          console.warn('KaTeX render warning:', err);
+        }
+      }
+      // Refresh Lucide icons
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+    }
+
+    function toggleSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el._closeTimer) { clearTimeout(el._closeTimer); el._closeTimer = null; }
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      el.classList.remove('modal-backdrop-out');
+      el.classList.add('modal-backdrop-in');
+      const panel = el.firstElementChild;
+      if (panel) {
+        panel.classList.remove('modal-panel-out', 'modal-panel-in');
+        void panel.offsetWidth; // 重排以重启入场动画
+        panel.classList.add('modal-panel-in');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (!el || el.classList.contains('hidden')) return;
+      const panel = el.firstElementChild;
+      const finish = () => {
+        el.classList.add('hidden');
+        el.classList.remove('flex', 'modal-backdrop-in', 'modal-backdrop-out');
+        if (panel) panel.classList.remove('modal-panel-in', 'modal-panel-out');
+      };
+      if (panel) {
+        el.classList.remove('modal-backdrop-in');
+        el.classList.add('modal-backdrop-out');
+        panel.classList.remove('modal-panel-in');
+        panel.classList.add('modal-panel-out');
+        el._closeTimer = setTimeout(() => { finish(); el._closeTimer = null; }, 210);
+      } else {
+        finish();
+      }
+    }
+
+    // Theme management
+    async function applyTheme(theme) {
+      state.theme = theme;
+      const isDark = theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      document.getElementById('hljs-light').disabled = isDark;
+      document.getElementById('hljs-dark').disabled = !isDark;
+      if (db) await idbPut('meta', { key: 'theme', value: theme });
+    }
+
+    function toggleTheme() {
+      applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+    }
+
+    // =========================================================
+    // 5. Data Loading & Normalization
+    // =========================================================
+    async function loadAllData() {
+      state.questions = await idbGetAll('questions');
+      const progressList = await idbGetAll('progress');
+      state.progressMap = {};
+      progressList.forEach(p => { state.progressMap[p.id] = p; });
+      state.history = await idbGetAll('history');
+      await loadTaxonomy();
+      updateWrongBadge();
+    }
+
+    // ---- Taxonomy (user-defined course/chapter structure) ----
+    async function loadTaxonomy() {
+      const metas = await idbGetAll('meta');
+      const saved = metas.find(m => m.key === 'taxonomy')?.value;
+      state.taxonomy = (saved && Array.isArray(saved.subjects)) ? saved : { subjects: [] };
+      syncTaxonomyFromQuestions();
+    }
+
+    async function saveTaxonomy() {
+      await idbPut('meta', { key: 'taxonomy', value: state.taxonomy });
+    }
+
+    // Make sure every subject/chapter present on questions also exists in the taxonomy
+    function syncTaxonomyFromQuestions() {
+      state.questions.forEach(q => {
+        if (!q.subject || !q.chapter) return;
+        let s = state.taxonomy.subjects.find(x => x.name === q.subject);
+        if (!s) { s = { name: q.subject, chapters: [] }; state.taxonomy.subjects.push(s); }
+        if (!s.chapters.includes(q.chapter)) s.chapters.push(q.chapter);
+      });
+    }
+
+    function ensureTaxonomyEntry(subject, chapter) {
+      if (!subject) return;
+      let s = state.taxonomy.subjects.find(x => x.name === subject);
+      if (!s) { s = { name: subject, chapters: [] }; state.taxonomy.subjects.push(s); }
+      if (chapter && !s.chapters.includes(chapter)) s.chapters.push(chapter);
+    }
+
+    function getProgress(qid) {
+      return state.progressMap[qid] || {
+        id: qid, attempts: 0, wrongCount: 0, lastWrongAt: null,
+        lastUserAnswer: null, mastered: false, bookmarked: false, note: '', lastCorrect: null
+      };
+    }
+
+    async function saveProgress(p) {
+      state.progressMap[p.id] = p;
+      await idbPut('progress', p);
+      updateWrongBadge();
+    }
+
+    function updateWrongBadge() {
+      const activeWrong = state.questions.filter(q => {
+        const p = state.progressMap[q.id];
+        return p && p.wrongCount > 0 && !p.mastered;
+      }).length;
+      const badge = document.getElementById('nav-wrong-badge');
+      if (activeWrong > 0) {
+        badge.textContent = activeWrong;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    // =========================================================
+    // 6. Navigation & View Rendering
+    // =========================================================
+    function navigate(view) {
+      if (state.quiz.timerId) {
+        clearInterval(state.quiz.timerId);
+        state.quiz.timerId = null;
+      }
+      state.view = view;
+      toggleSidebar(false);
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === view;
+        btn.className = `nav-btn w-full flex items-center ${btn.dataset.nav === 'wrongbook' ? 'justify-between' : 'gap-3'} px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ` +
+          (active
+            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800');
+      });
+
+      const titles = {
+        dashboard: '总览仪表盘',
+        wrongbook: '智能错题本',
+        bank: '题库与收藏夹',
+        quiz: state.quiz.title || '沉浸式刷题',
+        report: '测验结果报告'
+      };
+      document.getElementById('page-title').textContent = titles[view] || 'UniQuiz Pro';
+      document.getElementById('header-actions').innerHTML = '';
+
+      if (view === 'dashboard') renderDashboard();
+      else if (view === 'wrongbook') renderWrongBook();
+      else if (view === 'bank') renderBank();
+      else if (view === 'quiz') renderQuizView();
+      else if (view === 'report') renderReportView();
+
+      // 视图切换的丝滑淡入上浮
+      const main = document.getElementById('main-content');
+      main.classList.remove('view-enter');
+      void main.offsetWidth;
+      main.classList.add('view-enter');
+    }
+
+    // ----------------- VIEW: Dashboard -----------------
+    function renderDashboard() {
+      const main = document.getElementById('main-content');
+      const totalQ = state.questions.length;
+      const totalAttempts = Object.values(state.progressMap).reduce((s, p) => s + (p.attempts || 0), 0);
+      const totalWrongAttempts = Object.values(state.progressMap).reduce((s, p) => s + (p.wrongCount || 0), 0);
+      const accuracy = totalAttempts > 0 ? Math.round(((totalAttempts - totalWrongAttempts) / totalAttempts) * 100) : 0;
+      const pendingWrong = state.questions.filter(q => {
+        const p = state.progressMap[q.id];
+        return p && p.wrongCount > 0 && !p.mastered;
+      }).length;
+
+      // Build tree from taxonomy (so empty courses/chapters are shown), then map questions in
+      const tree = {};
+      state.taxonomy.subjects.forEach(s => {
+        tree[s.name] = {};
+        s.chapters.forEach(c => { tree[s.name][c] = []; });
+      });
+      state.questions.forEach(q => {
+        if (!q.subject || !q.chapter) return;
+        if (!tree[q.subject]) tree[q.subject] = {};
+        if (!tree[q.subject][q.chapter]) tree[q.subject][q.chapter] = [];
+        tree[q.subject][q.chapter].push(q);
+      });
+
+      const headerActions = document.getElementById('header-actions');
+      headerActions.innerHTML = `
+        <button onclick="addCourse()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800">
+          <i data-lucide="folder-plus" class="w-4 h-4"></i> 新建课程
+        </button>
+        <button onclick="openImportModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i> 导入题库
+        </button>
+      `;
+
+      let treeHtml = '';
+      const subjects = Object.keys(tree).sort();
+      if (subjects.length === 0) {
+        treeHtml = `
+          <div class="text-center py-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <i data-lucide="inbox" class="w-12 h-12 mx-auto text-slate-300 dark:text-slate-600 mb-3"></i>
+            <p class="text-sm font-medium text-slate-600 dark:text-slate-300">还没有课程</p>
+            <p class="text-xs text-slate-400 mt-1 mb-4">先「新建课程」，再添加章节和题目；也可以「导入题库」批量导入</p>
+            <div class="flex items-center justify-center gap-2">
+              <button onclick="addCourse()" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700">新建课程</button>
+              <button onclick="openImportModal()" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">导入题库</button>
+            </div>
+          </div>
+        `;
+      } else {
+        subjects.forEach(subj => {
+          const chapters = Object.keys(tree[subj]).sort();
+          const subjTotal = chapters.reduce((s, c) => s + tree[subj][c].length, 0);
+          let chaptersHtml = '';
+          if (chapters.length === 0) {
+            chaptersHtml = `<div class="text-xs text-slate-400 py-1">该课程还没有章节，点击右上角「添加章节」开始。</div>`;
+          }
+          chapters.forEach(chap => {
+            const qs = tree[subj][chap];
+            const masteredCount = qs.filter(q => {
+              const p = state.progressMap[q.id];
+              return p && p.lastCorrect === true;
+            }).length;
+            const pct = qs.length ? Math.round((masteredCount / qs.length) * 100) : 0;
+            const aSubj = jsArg(subj);
+            const aChap = jsArg(chap);
+
+            chaptersHtml += `
+              <div class="card-lift group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/60">
+                <div class="min-w-0 flex-1">
+                  <div class="font-medium text-sm text-slate-900 dark:text-slate-100 truncate">${escapeHtml(chap)}</div>
+                  <div class="flex items-center gap-3 mt-1.5">
+                    <span class="text-xs text-slate-500 dark:text-slate-400">${qs.length} 题</span>
+                    <div class="flex-1 max-w-[160px] h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                      <div class="h-full bg-emerald-500 rounded-full transition-all" style="width:${pct}%"></div>
+                    </div>
+                    <span class="text-xs font-medium text-emerald-600 dark:text-emerald-400">${pct}% 掌握</span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${qs.length > 0
+                    ? `<button onclick="openQuizConfig('${aSubj}', '${aChap}')" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">开始刷题</button>`
+                    : `<span class="text-xs text-slate-400 px-1">暂无题目</span>`}
+                  <button onclick="openQuestionModal('${aSubj}', '${aChap}')" title="手动添加题目" class="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10">
+                    <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+                  </button>
+                  <button onclick="renameChapter('${aSubj}', '${aChap}')" title="重命名章节" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10">
+                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                  </button>
+                  <button onclick="deleteChapter('${aSubj}', '${aChap}')" title="删除章节" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          });
+
+          const aSubjName = jsArg(subj);
+          treeHtml += `
+            <section class="card-lift bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></div>
+                  <h3 class="font-semibold text-base truncate">${escapeHtml(subj)}</h3>
+                  <span class="text-xs text-slate-400 shrink-0">${chapters.length} 章节 · ${subjTotal} 题</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="addChapter('${aSubjName}')" title="添加章节" class="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10">
+                    <i data-lucide="folder-plus" class="w-4 h-4"></i>
+                  </button>
+                  <button onclick="renameCourse('${aSubjName}')" title="重命名课程" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10">
+                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                  </button>
+                  <button onclick="deleteCourse('${aSubjName}')" title="删除课程" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="space-y-2.5">${chaptersHtml}</div>
+            </section>
+          `;
+        });
+      }
+
+      main.innerHTML = `
+        <div class="max-w-5xl mx-auto space-y-6">
+          <!-- KPI Stats -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
+            <div class="card-lift bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div class="text-xs text-slate-500 dark:text-slate-400">总题量</div>
+              <div class="text-2xl lg:text-3xl font-bold mt-1">${totalQ}</div>
+            </div>
+            <div class="card-lift bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div class="text-xs text-slate-500 dark:text-slate-400">累计作答次数</div>
+              <div class="text-2xl lg:text-3xl font-bold mt-1 text-indigo-600 dark:text-indigo-400">${totalAttempts}</div>
+            </div>
+            <div class="card-lift bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div class="text-xs text-slate-500 dark:text-slate-400">综合正确率</div>
+              <div class="text-2xl lg:text-3xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">${accuracy}%</div>
+            </div>
+            <div onclick="navigate('wrongbook')" class="card-lift cursor-pointer bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-500/40 shadow-sm">
+              <div class="text-xs text-slate-500 dark:text-slate-400">待攻克错题</div>
+              <div class="text-2xl lg:text-3xl font-bold mt-1 text-rose-600 dark:text-rose-400">${pendingWrong}</div>
+            </div>
+          </div>
+
+          <!-- Subject Tree -->
+          <div class="space-y-4">
+            <h2 class="text-sm font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">科目与章节</h2>
+            ${treeHtml}
+          </div>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ----------------- Course / Chapter Management -----------------
+    async function addCourse() {
+      const name = await customPrompt('新建课程', '', '例如：Basic Concepts in Mathematics');
+      if (!name) return;
+      if (state.taxonomy.subjects.some(s => s.name === name)) { showToast('该课程已存在', 'error'); return; }
+      state.taxonomy.subjects.push({ name, chapters: [] });
+      await saveTaxonomy();
+      showToast(`已创建课程「${name}」`, 'success');
+      if (state.view === 'dashboard') renderDashboard();
+    }
+
+    async function renameCourse(oldName) {
+      const name = await customPrompt('重命名课程', oldName);
+      if (!name || name === oldName) return;
+      if (state.taxonomy.subjects.some(s => s.name === name)) { showToast('该课程名已存在', 'error'); return; }
+      const s = state.taxonomy.subjects.find(x => x.name === oldName);
+      if (!s) return;
+      s.name = name;
+      const affected = state.questions.filter(q => q.subject === oldName);
+      for (const q of affected) { q.subject = name; await idbPut('questions', q); }
+      await saveTaxonomy();
+      await loadAllData();
+      showToast('课程已重命名', 'success');
+      renderDashboard();
+    }
+
+    async function deleteCourse(name) {
+      const ok = await customConfirm('删除课程', `确定要删除课程「${name}」及其下所有章节与题目吗？此操作无法撤销。`);
+      if (!ok) return;
+      const toDelete = state.questions.filter(q => q.subject === name);
+      for (const q of toDelete) {
+        await idbDelete('questions', q.id);
+        await idbDelete('progress', q.id);
+      }
+      state.taxonomy.subjects = state.taxonomy.subjects.filter(s => s.name !== name);
+      await saveTaxonomy();
+      await loadAllData();
+      showToast(`已删除课程（共 ${toDelete.length} 题）`, 'info');
+      renderDashboard();
+    }
+
+    async function addChapter(subject) {
+      const name = await customPrompt('新建章节', '', `将添加到课程「${subject}」`);
+      if (!name) return;
+      const s = state.taxonomy.subjects.find(x => x.name === subject);
+      if (!s) return;
+      if (s.chapters.includes(name)) { showToast('该章节已存在', 'error'); return; }
+      s.chapters.push(name);
+      await saveTaxonomy();
+      showToast(`已创建章节「${name}」`, 'success');
+      renderDashboard();
+    }
+
+    async function renameChapter(subject, oldChapter) {
+      const name = await customPrompt('重命名章节', oldChapter);
+      if (!name || name === oldChapter) return;
+      const s = state.taxonomy.subjects.find(x => x.name === subject);
+      if (!s) return;
+      if (s.chapters.includes(name)) { showToast('该章节名已存在', 'error'); return; }
+      s.chapters = s.chapters.map(c => c === oldChapter ? name : c);
+      const affected = state.questions.filter(q => q.subject === subject && q.chapter === oldChapter);
+      for (const q of affected) { q.chapter = name; await idbPut('questions', q); }
+      await saveTaxonomy();
+      await loadAllData();
+      showToast('章节已重命名', 'success');
+      renderDashboard();
+    }
+
+    async function deleteChapter(subject, chapter) {
+      const ok = await customConfirm('删除章节', `确定要删除「${subject} / ${chapter}」下的所有题目吗？此操作无法撤销。`);
+      if (!ok) return;
+      const toDelete = state.questions.filter(q => q.subject === subject && q.chapter === chapter);
+      for (const q of toDelete) {
+        await idbDelete('questions', q.id);
+        await idbDelete('progress', q.id);
+      }
+      const s = state.taxonomy.subjects.find(x => x.name === subject);
+      if (s) s.chapters = s.chapters.filter(c => c !== chapter);
+      await saveTaxonomy();
+      await loadAllData();
+      showToast(`已删除章节（共 ${toDelete.length} 题）`, 'info');
+      renderDashboard();
+    }
+
+    // ----------------- Manual Question Editor -----------------
+    let questionDraft = null;
+
+    function openQuestionModal(subject, chapter, qid) {
+      const existing = qid ? state.questions.find(q => q.id === qid) : null;
+      if (existing) {
+        questionDraft = JSON.parse(JSON.stringify(existing));
+        questionDraft.tags = Array.isArray(existing.tags) ? existing.tags : [];
+        questionDraft.options = Array.isArray(existing.options) ? existing.options : [];
+        if ((questionDraft.type === 'single' || questionDraft.type === 'multiple') && questionDraft.options.length === 0) {
+          questionDraft.options = [{ key: 'A', text: '' }, { key: 'B', text: '' }, { key: 'C', text: '' }, { key: 'D', text: '' }];
+        }
+        questionDraft.__editing = true;
+      } else {
+        if (!state.taxonomy.subjects.length) { showToast('请先在总览页新建课程', 'error'); return; }
+        const firstSubj = (subject && state.taxonomy.subjects.some(s => s.name === subject))
+          ? state.taxonomy.subjects.find(s => s.name === subject)
+          : state.taxonomy.subjects[0];
+        questionDraft = {
+          id: 'q_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          type: 'single',
+          difficulty: 2,
+          tags: [],
+          question: '',
+          options: [{ key: 'A', text: '' }, { key: 'B', text: '' }, { key: 'C', text: '' }, { key: 'D', text: '' }],
+          answer: 'A',
+          hint: '',
+          explanation: '',
+          subject: firstSubj.name,
+          chapter: (chapter && firstSubj.chapters.includes(chapter)) ? chapter : (firstSubj.chapters[0] || ''),
+          __editing: false
+        };
+      }
+      document.getElementById('question-modal-title').textContent = existing ? '编辑题目' : '新建题目';
+      renderQuestionModalBody();
+      openModal('question-modal');
+    }
+
+    function renderQuestionModalBody() {
+      const d = questionDraft;
+      const body = document.getElementById('question-modal-body');
+      const subjects = state.taxonomy.subjects;
+      const curSubj = subjects.find(s => s.name === d.subject);
+      const chapterList = curSubj ? curSubj.chapters : [];
+
+      let optionsHtml = '';
+      if (d.type === 'single' || d.type === 'multiple') {
+        optionsHtml = `
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400">选项</label>
+              <button onclick="addOption()" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">+ 添加选项</button>
+            </div>
+            ${(d.options || []).map((o, i) => `
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold">${escapeHtml(o.key)}</span>
+                <input value="${escapeAttr(o.text)}" oninput="updateOptionText(${i}, this.value)" placeholder="选项 ${escapeHtml(o.key)} 内容" class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                ${d.options.length > 2 ? `<button onclick="removeOption(${i})" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      let answerHtml = '';
+      if (d.type === 'single') {
+        answerHtml = `
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">正确答案</label>
+            <select onchange="questionDraft.answer = this.value" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+              ${(d.options || []).map(o => `<option value="${escapeAttr(o.key)}" ${d.answer === o.key ? 'selected' : ''}>${escapeHtml(o.key)}</option>`).join('')}
+            </select>
+          </div>`;
+      } else if (d.type === 'multiple') {
+        const arr = Array.isArray(d.answer) ? d.answer : [];
+        answerHtml = `
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">正确答案（可多选）</label>
+            <div class="flex flex-wrap gap-2">
+              ${(d.options || []).map(o => `<button type="button" onclick="toggleDraftMulti('${escapeAttr(o.key)}')" class="px-3.5 py-1.5 rounded-xl text-sm font-medium border ${arr.includes(o.key) ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}">${escapeHtml(o.key)}</button>`).join('')}
+            </div>
+          </div>`;
+      } else if (d.type === 'boolean') {
+        answerHtml = `
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">正确答案</label>
+            <select onchange="questionDraft.answer = (this.value === 'true')" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+              <option value="true" ${d.answer === true ? 'selected' : ''}>正确 (True)</option>
+              <option value="false" ${d.answer === false ? 'selected' : ''}>错误 (False)</option>
+            </select>
+          </div>`;
+      } else {
+        answerHtml = `
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">参考答案</label>
+            <textarea oninput="questionDraft.answer = this.value" rows="3" placeholder="支持 LaTeX 与 Markdown" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(d.answer || '')}</textarea>
+          </div>`;
+      }
+
+      body.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">所属课程</label>
+            <select onchange="onDraftSubjectChange(this.value)" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+              ${subjects.map(s => `<option value="${escapeAttr(s.name)}" ${d.subject === s.name ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+              <option value="__new__">＋ 新建课程…</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">所属章节</label>
+            ${chapterList.length
+              ? `<select onchange="onDraftChapterChange(this.value)" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                  ${chapterList.map(c => `<option value="${escapeAttr(c)}" ${d.chapter === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                  <option value="__new__">＋ 新建章节…</option>
+                </select>`
+              : `<button type="button" onclick="onDraftChapterChange('__new__')" class="w-full rounded-xl border border-dashed border-indigo-300 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-400 px-3 py-2 text-sm text-left hover:bg-indigo-50 dark:hover:bg-indigo-500/10">＋ 新建此课程的第一个章节</button>`}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">题型</label>
+            <select onchange="onDraftTypeChange(this.value)" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+              <option value="single" ${d.type === 'single' ? 'selected' : ''}>单选题</option>
+              <option value="multiple" ${d.type === 'multiple' ? 'selected' : ''}>多选题</option>
+              <option value="boolean" ${d.type === 'boolean' ? 'selected' : ''}>判断题</option>
+              <option value="short" ${d.type === 'short' ? 'selected' : ''}>简答/证明</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">难度</label>
+            <select onchange="questionDraft.difficulty = parseInt(this.value, 10)" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+              <option value="1" ${d.difficulty === 1 ? 'selected' : ''}>基础 (★)</option>
+              <option value="2" ${d.difficulty === 2 ? 'selected' : ''}>进阶 (★★)</option>
+              <option value="3" ${d.difficulty === 3 ? 'selected' : ''}>挑战 (★★★)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">标签（用英文逗号分隔）</label>
+          <input value="${escapeAttr((d.tags || []).join(', '))}" oninput="questionDraft.tags = this.value.split(',').map(t => t.trim()).filter(Boolean)" placeholder="如 epsilon-N, 极限定义" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">题干</label>
+          <textarea oninput="questionDraft.question = this.value" rows="4" placeholder="支持 LaTeX，例如 $\\lim_{n \\to \\infty} a_n = L$" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(d.question || '')}</textarea>
+        </div>
+
+        ${optionsHtml}
+        ${answerHtml}
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">提示（可选）</label>
+          <textarea oninput="questionDraft.hint = this.value" rows="2" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(d.hint || '')}</textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">详细解析</label>
+          <textarea oninput="questionDraft.explanation = this.value" rows="3" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(d.explanation || '')}</textarea>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function onDraftTypeChange(type) {
+      const d = questionDraft;
+      d.type = type;
+      if (type === 'single' || type === 'multiple') {
+        if (!Array.isArray(d.options) || d.options.length === 0) d.options = [{ key: 'A', text: '' }, { key: 'B', text: '' }, { key: 'C', text: '' }, { key: 'D', text: '' }];
+        if (type === 'single') {
+          if (Array.isArray(d.answer) || typeof d.answer === 'boolean' || !d.options.some(o => o.key === d.answer)) d.answer = d.options[0].key;
+        } else {
+          if (!Array.isArray(d.answer)) d.answer = [];
+        }
+      } else if (type === 'boolean') {
+        if (typeof d.answer !== 'boolean') d.answer = true;
+      } else {
+        if (Array.isArray(d.answer) || typeof d.answer === 'boolean') d.answer = '';
+      }
+      renderQuestionModalBody();
+    }
+
+    async function onDraftSubjectChange(val) {
+      if (val === '__new__') {
+        const name = await customPrompt('新建课程', '', '输入新的课程名称');
+        if (!name) { renderQuestionModalBody(); return; }
+        if (!state.taxonomy.subjects.some(s => s.name === name)) state.taxonomy.subjects.push({ name, chapters: [] });
+        await saveTaxonomy();
+        questionDraft.subject = name;
+        questionDraft.chapter = '';
+        renderQuestionModalBody();
+        return;
+      }
+      questionDraft.subject = val;
+      const s = state.taxonomy.subjects.find(x => x.name === val);
+      questionDraft.chapter = s && s.chapters.length ? s.chapters[0] : '';
+      renderQuestionModalBody();
+    }
+
+    async function onDraftChapterChange(val) {
+      if (val === '__new__') {
+        const name = await customPrompt('新建章节', '', `将添加到课程「${questionDraft.subject}」`);
+        if (!name) { renderQuestionModalBody(); return; }
+        ensureTaxonomyEntry(questionDraft.subject, name);
+        await saveTaxonomy();
+        questionDraft.chapter = name;
+        renderQuestionModalBody();
+        return;
+      }
+      questionDraft.chapter = val;
+    }
+
+    function addOption() {
+      const d = questionDraft;
+      const letters = 'ABCDEFGHIJ';
+      d.options.push({ key: letters[d.options.length] || String(d.options.length + 1), text: '' });
+      renderQuestionModalBody();
+    }
+
+    function removeOption(i) {
+      const d = questionDraft;
+      d.options.splice(i, 1);
+      d.options.forEach((o, idx) => { o.key = 'ABCDEFGHIJ'[idx] || String(idx + 1); });
+      if (d.type === 'single') {
+        if (!d.options.some(o => o.key === d.answer)) d.answer = d.options[0] ? d.options[0].key : '';
+      } else if (d.type === 'multiple') {
+        const keys = d.options.map(o => o.key);
+        d.answer = (Array.isArray(d.answer) ? d.answer : []).filter(k => keys.includes(k));
+      }
+      renderQuestionModalBody();
+    }
+
+    function updateOptionText(i, val) { questionDraft.options[i].text = val; }
+
+    function toggleDraftMulti(key) {
+      const d = questionDraft;
+      const arr = Array.isArray(d.answer) ? [...d.answer] : [];
+      const i = arr.indexOf(key);
+      if (i >= 0) arr.splice(i, 1); else arr.push(key);
+      d.answer = arr;
+      renderQuestionModalBody();
+    }
+
+    async function saveQuestionFromModal() {
+      const d = questionDraft;
+      if (!d.subject) { showToast('请选择所属课程', 'error'); return; }
+      if (!d.chapter) { showToast('请选择或新建所属章节', 'error'); return; }
+      if (!d.question || !d.question.trim()) { showToast('题干不能为空', 'error'); return; }
+
+      let options = [];
+      if (d.type === 'single' || d.type === 'multiple') {
+        options = (d.options || []).map(o => ({ key: o.key, text: (o.text || '').trim() }));
+        if (options.length < 2) { showToast('至少需要 2 个选项', 'error'); return; }
+        if (options.some(o => !o.text)) { showToast('选项内容不能为空', 'error'); return; }
+        if (d.type === 'single' && !options.some(o => o.key === d.answer)) { showToast('请选择正确答案', 'error'); return; }
+        if (d.type === 'multiple' && (!Array.isArray(d.answer) || d.answer.length === 0)) { showToast('请至少选择一个正确答案', 'error'); return; }
+      }
+
+      const record = {
+        id: d.id,
+        type: d.type,
+        difficulty: d.difficulty,
+        tags: d.tags || [],
+        question: d.question,
+        options,
+        answer: d.answer,
+        hint: d.hint || '',
+        explanation: d.explanation || '',
+        subject: d.subject,
+        chapter: d.chapter
+      };
+      await idbPut('questions', record);
+      ensureTaxonomyEntry(d.subject, d.chapter);
+      await saveTaxonomy();
+      await loadAllData();
+      closeModal('question-modal');
+      showToast(d.__editing ? '题目已更新' : '题目已添加', 'success');
+      if (state.view === 'bank') renderBank();
+      else renderDashboard();
+    }
+
+    // ----------------- Quiz Config & Launch -----------------
+    function openQuizConfig(subject, chapter) {
+      const qs = state.questions.filter(q => q.subject === subject && q.chapter === chapter);
+      state.pendingQuizQuestions = qs;
+      state.pendingQuizTitle = `${chapter}`;
+      document.getElementById('quiz-config-target').textContent = `${subject} / ${chapter}（共 ${qs.length} 题）`;
+      openModal('quiz-config-modal');
+    }
+
+    function launchConfiguredQuiz() {
+      const mode = document.querySelector('input[name="quiz-mode"]:checked').value;
+      const diff = document.getElementById('config-difficulty').value;
+      const type = document.getElementById('config-type').value;
+      const shuffle = document.getElementById('config-shuffle').checked;
+
+      let pool = [...state.pendingQuizQuestions];
+      if (diff !== 'all') pool = pool.filter(q => String(q.difficulty) === diff);
+      if (type !== 'all') pool = pool.filter(q => q.type === type);
+      if (shuffle) {
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+      }
+      if (pool.length === 0) {
+        showToast('当前筛选条件下没有题目', 'error');
+        return;
+      }
+      closeModal('quiz-config-modal');
+      startQuizSession(state.pendingQuizTitle, pool, mode);
+    }
+
+    function startQuizSession(title, questions, mode = 'practice') {
+      state.quiz = {
+        title,
+        mode,
+        questions,
+        index: 0,
+        answers: {},
+        submitted: {},
+        shortDrafts: {},
+        showHint: {},
+        timerSec: 0,
+        timerId: null
+      };
+      state.quiz.timerId = setInterval(() => {
+        state.quiz.timerSec++;
+        const el = document.getElementById('quiz-timer');
+        if (el) el.textContent = formatTime(state.quiz.timerSec);
+      }, 1000);
+      navigate('quiz');
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function isAnswerCorrect(q, userAns) {
+      if (userAns === undefined || userAns === null) return false;
+      if (q.type === 'single') return userAns === q.answer;
+      if (q.type === 'boolean') return userAns === q.answer;
+      if (q.type === 'multiple') {
+        if (!Array.isArray(userAns) || !Array.isArray(q.answer)) return false;
+        const a = [...userAns].sort().join(',');
+        const b = [...q.answer].sort().join(',');
+        return a === b;
+      }
+      if (q.type === 'short') return userAns === 'self-correct';
+      return false;
+    }
+
+    async function recordAttempt(q, userAns, correct) {
+      const p = getProgress(q.id);
+      p.attempts = (p.attempts || 0) + 1;
+      p.lastUserAnswer = userAns;
+      p.lastCorrect = correct;
+      if (!correct) {
+        p.wrongCount = (p.wrongCount || 0) + 1;
+        p.lastWrongAt = new Date().toISOString();
+        p.mastered = false;
+      }
+      await saveProgress(p);
+    }
+
+    // ----------------- VIEW: Quiz View -----------------
+    function renderQuizView() {
+      const qz = state.quiz;
+      const q = qz.questions[qz.index];
+      const p = getProgress(q.id);
+      const isSubmitted = !!qz.submitted[q.id];
+      const userAns = qz.answers[q.id];
+      const diffStars = '★'.repeat(q.difficulty || 1);
+      const typeNames = { single: '单选题', multiple: '多选题', boolean: '判断题', short: '简答/证明' };
+      // 切换题目 → 题目卡片淡入上浮；提交作答 → 解析柔和浮现（选选项、收藏、看提示不重播，避免闪烁）
+      const questionChanged = state._quizRenderedQid !== q.id;
+      state._quizRenderedQid = q.id;
+      const revealKey = `${q.id}:${isSubmitted ? 'sub' : 'unsub'}`;
+      const revealChanged = state._quizRevealKey !== revealKey;
+      state._quizRevealKey = revealKey;
+
+      const headerActions = document.getElementById('header-actions');
+      headerActions.innerHTML = `
+        <span id="quiz-timer" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${formatTime(qz.timerSec)}</span>
+        ${qz.mode === 'exam'
+          ? `<button onclick="finishExam()" class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white">交卷</button>`
+          : `<button onclick="navigate('dashboard')" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">退出</button>`
+        }
+      `;
+
+      // Progress bar
+      const progressPct = Math.round(((qz.index + 1) / qz.questions.length) * 100);
+
+      // Build Options / Input UI
+      let inputHtml = '';
+      if (q.type === 'single' || q.type === 'boolean') {
+        const opts = q.type === 'boolean'
+          ? [{ key: true, text: '正确 (True)' }, { key: false, text: '错误 (False)' }]
+          : (q.options || []);
+        inputHtml = `<div class="space-y-2.5">`;
+        opts.forEach(opt => {
+          const selected = userAns === opt.key;
+          let cls = 'border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500';
+          if (isSubmitted && qz.mode === 'practice') {
+            if (opt.key === q.answer) cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-200';
+            else if (selected && opt.key !== q.answer) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-500/15 text-rose-900 dark:text-rose-200';
+          } else if (selected) {
+            cls = 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15';
+          }
+          const keyArg = typeof opt.key === 'boolean' ? opt.key : `'${opt.key}'`;
+          inputHtml += `
+            <button ${isSubmitted && qz.mode === 'practice' ? 'disabled' : ''} onclick="selectOption(${keyArg})" class="w-full text-left flex items-start gap-3 p-4 rounded-xl border-2 transition-all ${cls}">
+              <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 bg-slate-100 dark:bg-slate-800">${typeof opt.key === 'boolean' ? (opt.key ? 'T' : 'F') : opt.key}</span>
+              <span class="prose-content text-sm leading-relaxed pt-0.5">${renderRichText(opt.text)}</span>
+            </button>
+          `;
+        });
+        inputHtml += `</div>`;
+      } else if (q.type === 'multiple') {
+        const selectedArr = Array.isArray(userAns) ? userAns : [];
+        inputHtml = `<div class="space-y-2.5">`;
+        (q.options || []).forEach(opt => {
+          const selected = selectedArr.includes(opt.key);
+          const inAns = Array.isArray(q.answer) && q.answer.includes(opt.key);
+          let cls = 'border-slate-200 dark:border-slate-700 hover:border-indigo-400';
+          if (isSubmitted && qz.mode === 'practice') {
+            if (inAns) cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15';
+            else if (selected && !inAns) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-500/15';
+          } else if (selected) {
+            cls = 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15';
+          }
+          inputHtml += `
+            <button ${isSubmitted && qz.mode === 'practice' ? 'disabled' : ''} onclick="toggleMultiOption('${opt.key}')" class="w-full text-left flex items-start gap-3 p-4 rounded-xl border-2 transition-all ${cls}">
+              <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${selected ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}">${opt.key}</span>
+              <span class="prose-content text-sm leading-relaxed pt-0.5">${renderRichText(opt.text)}</span>
+            </button>
+          `;
+        });
+        inputHtml += `</div>`;
+        if (!isSubmitted || qz.mode === 'exam') {
+          inputHtml += `<button onclick="submitCurrentQuestion()" class="mt-3 px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white">确认多选答案</button>`;
+        }
+      } else if (q.type === 'short') {
+        const draft = qz.shortDrafts[q.id] || '';
+        inputHtml = `
+          <div class="space-y-3">
+            <textarea oninput="state.quiz.shortDrafts['${q.id}'] = this.value" rows="4" placeholder="在此输入你的解题思路、草稿或证明步骤..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(draft)}</textarea>
+            ${!isSubmitted ? `
+              <button onclick="revealShortAnswer()" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white">对照参考答案</button>
+            ` : `
+              <div class="p-4 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">参考答案：</div>
+                <div class="prose-content text-sm leading-relaxed">${renderRichText(q.answer)}</div>
+                ${qz.answers[q.id] === undefined ? `
+                  <div class="flex items-center gap-2 pt-2">
+                    <span class="text-xs text-slate-500">请自评本题：</span>
+                    <button onclick="selfGradeShort(true)" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white">答对了</button>
+                    <button onclick="selfGradeShort(false)" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-rose-600 hover:bg-rose-700 text-white">答错了（记入错题本）</button>
+                  </div>
+                ` : `<div class="text-xs font-medium pt-1 ${qz.answers[q.id] === 'self-correct' ? 'text-emerald-600' : 'text-rose-600'}">已自评：${qz.answers[q.id] === 'self-correct' ? '答对了' : '答错了'}</div>`}
+              </div>
+            `}
+          </div>
+        `;
+      }
+
+      // Hint Box
+      const hintVisible = !!qz.showHint[q.id];
+      const hintHtml = q.hint ? `
+        <div class="pt-2">
+          <button onclick="toggleHint()" class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline">
+            <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i> ${hintVisible ? '隐藏提示' : '查看提示 (快捷键 H)'}
+          </button>
+          ${hintVisible ? `<div class="mt-2 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 prose-content text-sm">${renderRichText(q.hint)}</div>` : ''}
+        </div>
+      ` : '';
+
+      // Explanation & Personal Note Box (shown after submit in practice mode)
+      const showExp = isSubmitted && qz.mode === 'practice';
+      const correct = showExp ? isAnswerCorrect(q, userAns) : false;
+      const expHtml = showExp ? `
+        <div class="${revealChanged ? 'anim-rise ' : ''}p-5 rounded-2xl border ${q.type === 'short' && userAns === undefined ? 'bg-slate-50 border-slate-200 dark:bg-slate-800/40 dark:border-slate-700' : (correct ? 'bg-emerald-50/70 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/30' : 'bg-rose-50/70 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/30')} space-y-3">
+          ${q.type !== 'short' ? `<div class="font-semibold text-sm ${correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}">${correct ? '回答正确！' : '回答错误，已自动收录到错题本。'}</div>` : ''}
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">详细解析</div>
+          <div class="prose-content text-sm leading-relaxed">${renderRichText(q.explanation || '暂无解析')}</div>
+        </div>
+        <div class="${revealChanged ? 'anim-rise ' : ''}bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between">
+            <span>个人笔记（自动保存到 IndexedDB）</span>
+          </div>
+          <textarea id="personal-note-input" onblur="saveCurrentNote(this.value)" rows="2" placeholder="记录你的易错点、灵感或推导关键..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(p.note || '')}</textarea>
+        </div>
+      ` : '';
+
+      // Bottom Question Grid
+      const gridHtml = qz.questions.map((item, idx) => {
+        const sub = qz.submitted[item.id];
+        const cor = sub && qz.mode === 'practice' && isAnswerCorrect(item, qz.answers[item.id]);
+        const wrg = sub && qz.mode === 'practice' && qz.answers[item.id] !== undefined && !cor;
+        const active = idx === qz.index;
+        let bg = 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+        if (cor) bg = 'bg-emerald-500 text-white';
+        else if (wrg) bg = 'bg-rose-500 text-white';
+        else if (qz.answers[item.id] !== undefined) bg = 'bg-indigo-500 text-white';
+        return `<button onclick="jumpQuiz(${idx})" class="w-9 h-9 rounded-lg text-xs font-semibold ${bg} ${active ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-950' : ''}">${idx + 1}</button>`;
+      }).join('');
+
+      const main = document.getElementById('main-content');
+      main.innerHTML = `
+        <div class="max-w-3xl mx-auto space-y-5 pb-8">
+          <!-- Progress Bar -->
+          <div class="flex items-center gap-3">
+            <span class="text-xs font-semibold text-slate-500">第 ${qz.index + 1} / ${qz.questions.length} 题</span>
+            <div class="flex-1 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-indigo-600 transition-all" style="width:${progressPct}%"></div>
+            </div>
+          </div>
+
+          <!-- Question Card -->
+          <div class="${questionChanged ? 'anim-rise ' : ''}bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 lg:p-7 shadow-sm space-y-5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">${typeNames[q.type] || q.type}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">${diffStars}</span>
+                ${(q.tags || []).map(t => `<span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">#${escapeHtml(t)}</span>`).join('')}
+              </div>
+              <button onclick="toggleBookmark('${q.id}')" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 ${p.bookmarked ? 'text-amber-500' : 'text-slate-400'}" title="收藏题目">
+                <i data-lucide="star" class="w-5 h-5 ${p.bookmarked ? 'fill-amber-400' : ''}"></i>
+              </button>
+            </div>
+
+            <div class="prose-content text-base lg:text-[17px] leading-relaxed font-medium">${renderRichText(q.question)}</div>
+
+            ${inputHtml}
+            ${hintHtml}
+          </div>
+
+          ${expHtml}
+
+          <!-- Prev / Next -->
+          <div class="flex items-center justify-between">
+            <button ${qz.index === 0 ? 'disabled' : ''} onclick="jumpQuiz(${qz.index - 1})" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40">← 上一题</button>
+            ${qz.index < qz.questions.length - 1
+              ? `<button onclick="jumpQuiz(${qz.index + 1})" class="px-5 py-2 rounded-xl text-sm font-medium bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900">下一题 →</button>`
+              : (qz.mode === 'exam'
+                  ? `<button onclick="finishExam()" class="px-5 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white">提交答卷</button>`
+                  : `<button onclick="navigate('dashboard')" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white">完成并返回</button>`
+                )
+            }
+          </div>
+
+          <!-- Question Navigator -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+            <div class="text-xs font-semibold text-slate-400 mb-2.5">题号导航</div>
+            <div class="flex flex-wrap gap-2">${gridHtml}</div>
+          </div>
+        </div>
+      `;
+      enhanceRenderedContent(main);
+    }
+
+    async function selectOption(key) {
+      const qz = state.quiz;
+      const q = qz.questions[qz.index];
+      qz.answers[q.id] = key;
+      if (qz.mode === 'practice') {
+        qz.submitted[q.id] = true;
+        await recordAttempt(q, key, isAnswerCorrect(q, key));
+      }
+      renderQuizView();
+    }
+
+    function toggleMultiOption(key) {
+      const qz = state.quiz;
+      const q = qz.questions[qz.index];
+      const arr = Array.isArray(qz.answers[q.id]) ? [...qz.answers[q.id]] : [];
+      const idx = arr.indexOf(key);
+      if (idx >= 0) arr.splice(idx, 1);
+      else arr.push(key);
+      qz.answers[q.id] = arr;
+      renderQuizView();
+    }
+
+    async function submitCurrentQuestion() {
+      const qz = state.quiz;
+      const q = qz.questions[qz.index];
+      if (!qz.answers[q.id] || qz.answers[q.id].length === 0) {
+        showToast('请先选择至少一个选项', 'info');
+        return;
+      }
+      qz.submitted[q.id] = true;
+      if (qz.mode === 'practice') {
+        await recordAttempt(q, qz.answers[q.id], isAnswerCorrect(q, qz.answers[q.id]));
+      }
+      renderQuizView();
+    }
+
+    function revealShortAnswer() {
+      const q = state.quiz.questions[state.quiz.index];
+      state.quiz.submitted[q.id] = true;
+      renderQuizView();
+    }
+
+    async function selfGradeShort(correct) {
+      const q = state.quiz.questions[state.quiz.index];
+      const ans = correct ? 'self-correct' : 'self-wrong';
+      state.quiz.answers[q.id] = ans;
+      await recordAttempt(q, ans, correct);
+      renderQuizView();
+    }
+
+    function toggleHint() {
+      const q = state.quiz.questions[state.quiz.index];
+      state.quiz.showHint[q.id] = !state.quiz.showHint[q.id];
+      renderQuizView();
+    }
+
+    async function saveCurrentNote(val) {
+      const q = state.quiz.questions[state.quiz.index];
+      const p = getProgress(q.id);
+      if (p.note === val) return;
+      p.note = val;
+      await saveProgress(p);
+      showToast('笔记已保存', 'success');
+    }
+
+    async function toggleBookmark(qid) {
+      const p = getProgress(qid);
+      p.bookmarked = !p.bookmarked;
+      await saveProgress(p);
+      showToast(p.bookmarked ? '已收藏' : '已取消收藏', 'info');
+      if (state.view === 'quiz') renderQuizView();
+      else if (state.view === 'bank') renderBank();
+    }
+
+    function jumpQuiz(idx) {
+      if (idx < 0 || idx >= state.quiz.questions.length) return;
+      state.quiz.index = idx;
+      renderQuizView();
+    }
+
+    async function finishExam() {
+      const qz = state.quiz;
+      for (const q of qz.questions) {
+        const userAns = qz.answers[q.id];
+        if (userAns !== undefined) {
+          await recordAttempt(q, userAns, isAnswerCorrect(q, userAns));
+        }
+        qz.submitted[q.id] = true;
+      }
+      navigate('report');
+    }
+
+    function renderReportView() {
+      const qz = state.quiz;
+      const total = qz.questions.length;
+      const correctCount = qz.questions.filter(q => isAnswerCorrect(q, qz.answers[q.id])).length;
+      const score = total ? Math.round((correctCount / total) * 100) : 0;
+
+      const main = document.getElementById('main-content');
+      main.innerHTML = `
+        <div class="max-w-3xl mx-auto space-y-6">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3 shadow-sm">
+            <div class="text-sm text-slate-500">测验完成 · 用时 ${formatTime(qz.timerSec)}</div>
+            <div class="text-5xl font-bold text-indigo-600 dark:text-indigo-400">${score}%</div>
+            <div class="text-sm text-slate-600 dark:text-slate-300">答对 ${correctCount} / ${total} 题，错题已自动收录至错题本</div>
+            <div class="pt-3 flex justify-center gap-3">
+              <button onclick="navigate('dashboard')" class="px-5 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700">返回总览</button>
+              <button onclick="navigate('wrongbook')" class="px-5 py-2 rounded-xl text-sm font-medium bg-rose-600 text-white">查看错题本</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ----------------- VIEW: Wrong Book -----------------
+    function renderWrongBook() {
+      const main = document.getElementById('main-content');
+      const filterStatus = document.getElementById('wb-status')?.value || 'active';
+      const filterSubj = document.getElementById('wb-subject')?.value || 'all';
+      const subjects = [...new Set(state.questions.map(q => q.subject))];
+
+      let items = state.questions.filter(q => {
+        const p = state.progressMap[q.id];
+        if (!p || !p.wrongCount) return false;
+        if (filterStatus === 'active' && p.mastered) return false;
+        if (filterStatus === 'mastered' && !p.mastered) return false;
+        if (filterSubj !== 'all' && q.subject !== filterSubj) return false;
+        return true;
+      }).sort((a, b) => (state.progressMap[b.id].wrongCount || 0) - (state.progressMap[a.id].wrongCount || 0));
+
+      const headerActions = document.getElementById('header-actions');
+      headerActions.innerHTML = items.length > 0
+        ? `<button onclick="practiceWrongItems()" class="px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white">重刷当前错题 (${items.length})</button>`
+        : '';
+
+      main.innerHTML = `
+        <div class="max-w-4xl mx-auto space-y-5">
+          <div class="flex flex-wrap gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <select id="wb-status" onchange="renderWrongBook()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm">
+              <option value="active" ${filterStatus === 'active' ? 'selected' : ''}>待攻克</option>
+              <option value="mastered" ${filterStatus === 'mastered' ? 'selected' : ''}>已掌握</option>
+              <option value="all" ${filterStatus === 'all' ? 'selected' : ''}>全部错题</option>
+            </select>
+            <select id="wb-subject" onchange="renderWrongBook()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm">
+              <option value="all">全部科目</option>
+              ${subjects.map(s => `<option value="${escapeHtml(s)}" ${filterSubj === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="space-y-3">
+            ${items.length === 0
+              ? `<div class="text-center py-14 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-400">当前筛选下没有错题，保持很棒！</div>`
+              : items.map(q => {
+                  const p = getProgress(q.id);
+                  return `
+                    <div class="card-lift bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-500/40 space-y-3">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                          <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 font-semibold">错 ${p.wrongCount} 次</span>
+                          <span class="text-slate-500">${escapeHtml(q.subject)} / ${escapeHtml(q.chapter)}</span>
+                        </div>
+                        <button onclick="toggleMastered('${q.id}')" class="px-3 py-1 rounded-lg text-xs font-medium border ${p.mastered ? 'border-slate-300 text-slate-500' : 'border-emerald-500 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10'}">
+                          ${p.mastered ? '移回待攻克' : '标记已掌握'}
+                        </button>
+                      </div>
+                      <div class="prose-content text-sm leading-relaxed">${renderRichText(q.question)}</div>
+                      ${p.note ? `<div class="text-xs p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200">笔记：${escapeHtml(p.note)}</div>` : ''}
+                    </div>
+                  `;
+                }).join('')
+            }
+          </div>
+        </div>
+      `;
+      window._currentWrongItems = items;
+      enhanceRenderedContent(main);
+    }
+
+    function practiceWrongItems() {
+      if (!window._currentWrongItems || window._currentWrongItems.length === 0) return;
+      startQuizSession('错题重刷', [...window._currentWrongItems], 'practice');
+    }
+
+    async function toggleMastered(qid) {
+      const p = getProgress(qid);
+      p.mastered = !p.mastered;
+      await saveProgress(p);
+      showToast(p.mastered ? '已移出错题本' : '已移回待攻克', 'success');
+      renderWrongBook();
+    }
+
+    // ----------------- VIEW: Question Bank & Favorites -----------------
+    function renderBank() {
+      const main = document.getElementById('main-content');
+      const kw = (document.getElementById('bank-search')?.value || '').trim().toLowerCase();
+      const favOnly = document.getElementById('bank-fav')?.checked || false;
+
+      let items = state.questions.filter(q => {
+        if (favOnly && !getProgress(q.id).bookmarked) return false;
+        if (kw) {
+          const hay = `${q.question} ${q.subject} ${q.chapter} ${(q.tags || []).join(' ')}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      const headerActions = document.getElementById('header-actions');
+      headerActions.innerHTML = `
+        <button onclick="openQuestionModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i> 新建题目
+        </button>
+      `;
+
+      main.innerHTML = `
+        <div class="max-w-4xl mx-auto space-y-5">
+          <div class="flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <input id="bank-search" oninput="renderBank()" value="${escapeHtml(kw)}" type="text" placeholder="搜索题干、科目、标签..." class="flex-1 min-w-[180px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <label class="flex items-center gap-2 text-sm cursor-pointer">
+              <input id="bank-fav" onchange="renderBank()" type="checkbox" ${favOnly ? 'checked' : ''} class="rounded text-amber-500" />
+              <span>仅看收藏</span>
+            </label>
+          </div>
+          <div class="text-xs text-slate-400">共匹配 ${items.length} 道题目</div>
+          <div class="space-y-3">
+            ${items.map(q => {
+              const p = getProgress(q.id);
+              return `
+                <div class="card-lift bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-slate-500">${escapeHtml(q.subject)} / ${escapeHtml(q.chapter)}</span>
+                    <div class="flex items-center gap-1">
+                      <button onclick="toggleBookmark('${q.id}')" class="p-1.5 rounded-lg ${p.bookmarked ? 'text-amber-500' : 'text-slate-400'}">
+                        <i data-lucide="star" class="w-4 h-4 ${p.bookmarked ? 'fill-amber-400' : ''}"></i>
+                      </button>
+                      <button onclick="openQuestionModal(null, null, '${q.id}')" title="编辑题目" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                      </button>
+                      <button onclick="deleteSingleQuestion('${q.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="prose-content text-sm">${renderRichText(q.question)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+      enhanceRenderedContent(main);
+    }
+
+    async function deleteSingleQuestion(qid) {
+      const ok = await customConfirm('删除题目', '确定要删除这道题目吗？');
+      if (!ok) return;
+      await idbDelete('questions', qid);
+      await idbDelete('progress', qid);
+      await loadAllData();
+      showToast('题目已删除', 'info');
+      renderBank();
+    }
+
+    // =========================================================
+    // 7. JSON Import (Schema v1.0) & Backup Sync
+    // =========================================================
+    function openImportModal() {
+      document.getElementById('import-error-box').classList.add('hidden');
+      populateImportTargets();
+      updateImportClassifyUI();
+      openModal('import-modal');
+    }
+
+    function updateImportClassifyUI() {
+      const manual = document.querySelector('input[name="import-classify"]:checked').value === 'manual';
+      const fields = document.getElementById('import-target-fields');
+      fields.classList.toggle('opacity-40', !manual);
+      fields.classList.toggle('pointer-events-none', !manual);
+      document.getElementById('import-subject').disabled = !manual;
+      document.getElementById('import-chapter').disabled = !manual;
+    }
+
+    function populateImportTargets() {
+      const datalist = document.getElementById('import-subject-list');
+      datalist.innerHTML = state.taxonomy.subjects.map(s => `<option value="${escapeAttr(s.name)}"></option>`).join('');
+      updateImportChapterList();
+    }
+
+    function updateImportChapterList() {
+      const subj = document.getElementById('import-subject').value.trim();
+      const s = state.taxonomy.subjects.find(x => x.name === subj);
+      const datalist = document.getElementById('import-chapter-list');
+      datalist.innerHTML = (s ? s.chapters : []).map(c => `<option value="${escapeAttr(c)}"></option>`).join('');
+    }
+
+    function openBackupModal() {
+      openModal('backup-modal');
+    }
+
+    function handleJsonFileSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('json-paste-input').value = reader.result;
+        showToast('文件已加载，点击「校验并导入」', 'info');
+      };
+      reader.readAsText(file);
+    }
+
+    async function processJsonImport() {
+      const errBox = document.getElementById('import-error-box');
+      errBox.classList.add('hidden');
+      let raw = document.getElementById('json-paste-input').value.trim();
+      if (!raw) {
+        errBox.textContent = '请先选择文件或粘贴 JSON 文本。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      // Strip markdown fenced code blocks ```json ... ```
+      raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (err) {
+        errBox.textContent = `JSON 语法错误：${err.message}\n\n常见原因：LaTeX 公式中的反斜杠未双写（例如应写 \\\\varepsilon 而不是 \\varepsilon），或末尾多了逗号。`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      if (!Array.isArray(data.questions)) {
+        errBox.textContent = 'Schema 校验失败：缺少 questions 数组。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const mode = document.querySelector('input[name="import-mode"]:checked').value;
+      const classify = document.querySelector('input[name="import-classify"]:checked').value;
+
+      let subj, chap;
+      if (classify === 'manual') {
+        subj = document.getElementById('import-subject').value.trim();
+        chap = document.getElementById('import-chapter').value.trim();
+        // 未填写目标时，若 JSON 自带 meta 则回退使用
+        if ((!subj || !chap) && data.meta) {
+          subj = subj || data.meta.subject || '';
+          chap = chap || data.meta.chapter || '';
+        }
+        if (!subj || !chap) {
+          errBox.textContent = '请填写「目标课程」与「目标章节」，或将「归类方式」切换为「使用 JSON 中的 meta 分类」。';
+          errBox.classList.remove('hidden');
+          return;
+        }
+      } else {
+        subj = data.meta && data.meta.subject;
+        chap = data.meta && data.meta.chapter;
+        if (!subj || !chap) {
+          errBox.textContent = 'JSON 未包含 meta.subject / meta.chapter。请将「归类方式」切换为「归类到我指定的课程 / 章节」并填写目标。';
+          errBox.classList.remove('hidden');
+          return;
+        }
+      }
+
+      if (mode === 'replace') {
+        const old = state.questions.filter(q => q.subject === subj && q.chapter === chap);
+        for (const q of old) {
+          await idbDelete('questions', q.id);
+          await idbDelete('progress', q.id);
+        }
+      }
+
+      let count = 0;
+      for (const q of data.questions) {
+        if (!q.id || !q.type || !q.question) continue;
+        await idbPut('questions', { ...q, subject: subj, chapter: chap });
+        count++;
+      }
+
+      ensureTaxonomyEntry(subj, chap);
+      await saveTaxonomy();
+      await loadAllData();
+      closeModal('import-modal');
+      document.getElementById('json-paste-input').value = '';
+      showToast(`成功导入 ${count} 道题目到「${subj} / ${chap}」`, 'success');
+      navigate('dashboard');
+    }
+
+    async function exportFullBackup() {
+      const payload = {
+        app: 'UniQuiz Pro',
+        schemaVersion: '1.0',
+        exportedAt: new Date().toISOString(),
+        taxonomy: state.taxonomy,
+        questions: await idbGetAll('questions'),
+        progress: await idbGetAll('progress'),
+        history: await idbGetAll('history')
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `UniQuizPro_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('全量备份已导出', 'success');
+    }
+
+    async function importFullBackup(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const mode = document.querySelector('input[name="backup-mode"]:checked').value;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!Array.isArray(data.questions)) throw new Error('无效的备份文件格式');
+
+        if (mode === 'overwrite') {
+          await idbClear('questions');
+          await idbClear('progress');
+          await idbClear('history');
+        }
+        for (const q of data.questions) await idbPut('questions', q);
+        for (const p of (data.progress || [])) await idbPut('progress', p);
+        if (mode === 'overwrite') {
+          if (data.taxonomy && Array.isArray(data.taxonomy.subjects)) {
+            await idbPut('meta', { key: 'taxonomy', value: data.taxonomy });
+          } else {
+            await idbDelete('meta', 'taxonomy');
+          }
+        }
+        await loadAllData();
+        closeModal('backup-modal');
+        showToast('备份恢复成功', 'success');
+        navigate('dashboard');
+      } catch (err) {
+        showToast(`恢复失败：${err.message}`, 'error');
+      }
+      e.target.value = '';
+    }
+
+    // Keyboard shortcuts inside Quiz
+    document.addEventListener('keydown', (e) => {
+      if (state.view !== 'quiz') return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      const key = e.key.toUpperCase();
+      if (key === 'H') { toggleHint(); return; }
+      if (key === 'ENTER') {
+        if (state.quiz.index < state.quiz.questions.length - 1) jumpQuiz(state.quiz.index + 1);
+        return;
+      }
+      const q = state.quiz.questions[state.quiz.index];
+      if (q.type === 'single' && ['A', 'B', 'C', 'D'].includes(key)) {
+        if (!state.quiz.submitted[q.id] || state.quiz.mode === 'exam') selectOption(key);
+      }
+    });
+
+    // =========================================================
+    // 8. Initialization
+    // =========================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      await openDB();
+
+      // 初始化云端（未配置则自动进入本地模式）
+      initCloud();
+
+      // Load saved theme
+      const metas = await idbGetAll('meta');
+      const savedTheme = metas.find(m => m.key === 'theme')?.value || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      await applyTheme(savedTheme);
+
+      // 先从云端拉取合并（未配置则直接跳过）
+      await cloudPull();
+
+      // Seed built-in datasets only if both local and cloud are empty
+      const existing = await idbGetAll('questions');
+      if (existing.length === 0) {
+        for (const ds of SAMPLE_DATASETS) {
+          for (const q of ds.questions) {
+            await idbPut('questions', { ...q, subject: ds.meta.subject, chapter: ds.meta.chapter });
+          }
+        }
+      }
+
+      await loadAllData();
+      await flushNow();
+      navigate('dashboard');
+    });
+  </script>
+</body>
+</html>
