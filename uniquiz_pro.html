@@ -377,22 +377,6 @@
       <div class="p-6 space-y-4">
         <div id="quiz-config-target" class="text-sm font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2 rounded-xl"></div>
 
-        <div>
-          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">刷题模式</label>
-          <div class="grid grid-cols-2 gap-2.5">
-            <label class="cursor-pointer border border-slate-200 dark:border-slate-700 rounded-xl p-3 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/50 dark:has-[:checked]:bg-indigo-500/10">
-              <input type="radio" name="quiz-mode" value="practice" checked class="sr-only" />
-              <div class="text-sm font-semibold">练习模式</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">即做即判分，随时看解析</div>
-            </label>
-            <label class="cursor-pointer border border-slate-200 dark:border-slate-700 rounded-xl p-3 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/50 dark:has-[:checked]:bg-indigo-500/10">
-              <input type="radio" name="quiz-mode" value="exam" class="sr-only" />
-              <div class="text-sm font-semibold">测验模式</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">交卷后统一判分出报告</div>
-            </label>
-          </div>
-        </div>
-
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">难度筛选</label>
@@ -894,13 +878,16 @@
       if (Date.now() - lastPullAt < 60000) return;
       cloudPull();
     });
-    window.addEventListener('pagehide', () => { if (cloudReady && pendingUpserts.size) flushNow(); });
+    window.addEventListener('pagehide', () => {
+      if (state.view === 'quiz') saveQuizSession();
+      if (cloudReady && pendingUpserts.size) flushNow();
+    });
 
     // =========================================================
     // 2. Global App State
     // =========================================================
     const state = {
-      view: 'dashboard', // 'dashboard' | 'wrongbook' | 'bank' | 'quiz' | 'report'
+      view: 'dashboard', // 'dashboard' | 'wrongbook' | 'bank' | 'quiz'
       questions: [],
       progressMap: {},
       history: [],
@@ -911,7 +898,6 @@
       // Active Quiz Session
       quiz: {
         title: '',
-        mode: 'practice',
         questions: [],
         index: 0,
         answers: {},     // qid -> user answer
@@ -1355,8 +1341,7 @@
         dashboard: '总览仪表盘',
         wrongbook: '智能错题本',
         bank: '题库与收藏夹',
-        quiz: state.quiz.title || '沉浸式刷题',
-        report: '测验结果报告'
+        quiz: state.quiz.title || '沉浸式刷题'
       };
       document.getElementById('page-title').textContent = titles[view] || 'UniQuiz Pro';
       document.getElementById('header-actions').innerHTML = '';
@@ -1364,8 +1349,7 @@
       if (view === 'dashboard') renderDashboard();
       else if (view === 'wrongbook') renderWrongBook();
       else if (view === 'bank') renderBank();
-      else if (view === 'quiz') renderQuizView();
-      else if (view === 'report') renderReportView();
+      else if (view === 'quiz') { startQuizTimer(); renderQuizView(); }
 
       // 视图切换的丝滑淡入上浮
       const main = document.getElementById('main-content');
@@ -1498,8 +1482,27 @@
         });
       }
 
+      let resumeHtml = '';
+      const savedSession = readQuizSession();
+      if (savedSession) {
+        resumeHtml = `
+          <div class="card-lift bg-gradient-to-r from-indigo-600 to-violet-600 text-white p-5 rounded-2xl shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-white/80 flex items-center gap-1.5"><i data-lucide="bookmark-check" class="w-3.5 h-3.5"></i> 上次未完成的刷题</div>
+              <div class="font-semibold text-base truncate mt-1">${escapeHtml(savedSession.title || '沉浸式刷题')}</div>
+              <div class="text-xs text-white/80 mt-1">进行到第 ${savedSession.index + 1} / ${savedSession.questions.length} 题 · 用时 ${formatTime(savedSession.timerSec || 0)}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="discardQuizSession()" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-white/15 hover:bg-white/25 text-white">放弃</button>
+              <button onclick="resumeQuizSession()" class="px-4 py-2 rounded-xl text-xs font-medium bg-white text-indigo-700 hover:bg-white/90 shadow-sm">继续刷题</button>
+            </div>
+          </div>
+        `;
+      }
+
       main.innerHTML = `
         <div class="max-w-5xl mx-auto space-y-6">
+          ${resumeHtml}
           <!-- KPI Stats -->
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
             <div class="card-lift bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
@@ -1906,7 +1909,6 @@
     }
 
     function launchConfiguredQuiz() {
-      const mode = document.querySelector('input[name="quiz-mode"]:checked').value;
       const diff = document.getElementById('config-difficulty').value;
       const type = document.getElementById('config-type').value;
       const shuffle = document.getElementById('config-shuffle').checked;
@@ -1925,13 +1927,12 @@
         return;
       }
       closeModal('quiz-config-modal');
-      startQuizSession(state.pendingQuizTitle, pool, mode);
+      startQuizSession(state.pendingQuizTitle, pool);
     }
 
-    function startQuizSession(title, questions, mode = 'practice') {
+    function startQuizSession(title, questions) {
       state.quiz = {
         title,
-        mode,
         questions,
         index: 0,
         answers: {},
@@ -1941,11 +1942,7 @@
         timerSec: 0,
         timerId: null
       };
-      state.quiz.timerId = setInterval(() => {
-        state.quiz.timerSec++;
-        const el = document.getElementById('quiz-timer');
-        if (el) el.textContent = formatTime(state.quiz.timerSec);
-      }, 1000);
+      saveQuizSession();
       navigate('quiz');
     }
 
@@ -1953,6 +1950,100 @@
       const m = String(Math.floor(sec / 60)).padStart(2, '0');
       const s = String(sec % 60).padStart(2, '0');
       return `${m}:${s}`;
+    }
+
+    // ------- 刷题会话持久化（关闭浏览器后可继续） -------
+    const QUIZ_SESSION_KEY = 'uq_quiz_session';
+    let _quizSaveTimer = null;
+
+    function saveQuizSession() {
+      const qz = state.quiz;
+      if (!qz || !qz.questions || qz.questions.length === 0) return;
+      try {
+        localStorage.setItem(QUIZ_SESSION_KEY, JSON.stringify({
+          title: qz.title,
+          ids: qz.questions.map(q => q.id),
+          index: qz.index,
+          answers: qz.answers,
+          submitted: qz.submitted,
+          shortDrafts: qz.shortDrafts,
+          showHint: qz.showHint,
+          timerSec: qz.timerSec,
+          updatedAt: Date.now()
+        }));
+      } catch (e) { /* 写入失败（如空间不足）忽略 */ }
+    }
+
+    function scheduleSaveQuizSession() {
+      if (_quizSaveTimer) clearTimeout(_quizSaveTimer);
+      _quizSaveTimer = setTimeout(() => { _quizSaveTimer = null; saveQuizSession(); }, 400);
+    }
+
+    function clearQuizSession() {
+      try { localStorage.removeItem(QUIZ_SESSION_KEY); } catch (e) { /* 忽略 */ }
+    }
+
+    // 读取本地保存的会话；仅保留仍存在的题目，题目被删光则视为无会话
+    function readQuizSession() {
+      try {
+        const raw = localStorage.getItem(QUIZ_SESSION_KEY);
+        if (!raw) return null;
+        const s = JSON.parse(raw);
+        if (!s || !Array.isArray(s.ids) || s.ids.length === 0) return null;
+        const byId = new Map(state.questions.map(q => [q.id, q]));
+        const questions = s.ids.map(id => byId.get(id)).filter(Boolean);
+        if (questions.length === 0) return null;
+        return {
+          title: s.title,
+          questions,
+          index: Math.min(s.index || 0, questions.length - 1),
+          answers: s.answers || {},
+          submitted: s.submitted || {},
+          shortDrafts: s.shortDrafts || {},
+          showHint: s.showHint || {},
+          timerSec: s.timerSec || 0
+        };
+      } catch (e) { return null; }
+    }
+
+    function startQuizTimer() {
+      if (state.quiz.timerId) return;
+      state.quiz.timerId = setInterval(() => {
+        state.quiz.timerSec++;
+        const el = document.getElementById('quiz-timer');
+        if (el) el.textContent = formatTime(state.quiz.timerSec);
+      }, 1000);
+    }
+
+    // 主动「退出」：保留进度，回总览后可继续
+    function exitQuiz() {
+      saveQuizSession();
+      navigate('dashboard');
+    }
+
+    // 做到最后一题后「完成并返回」：清除进度
+    function finishQuizSession() {
+      clearQuizSession();
+      showToast('本次刷题已完成', 'success');
+      navigate('dashboard');
+    }
+
+    function resumeQuizSession() {
+      const s = readQuizSession();
+      if (!s) { showToast('没有可继续的刷题记录', 'info'); return; }
+      state.quiz = { ...s, timerId: null };
+      navigate('quiz');
+    }
+
+    function discardQuizSession() {
+      clearQuizSession();
+      showToast('已放弃上次刷题记录', 'info');
+      if (state.view === 'dashboard') renderDashboard();
+    }
+
+    function onShortDraftInput(qid, val) {
+      state.quiz.shortDrafts[qid] = val;
+      scheduleSaveQuizSession();
     }
 
     function isAnswerCorrect(q, userAns) {
@@ -2001,10 +2092,7 @@
       const headerActions = document.getElementById('header-actions');
       headerActions.innerHTML = `
         <span id="quiz-timer" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${formatTime(qz.timerSec)}</span>
-        ${qz.mode === 'exam'
-          ? `<button onclick="finishExam()" class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white">交卷</button>`
-          : `<button onclick="navigate('dashboard')" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">退出</button>`
-        }
+        <button onclick="exitQuiz()" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">退出</button>
       `;
 
       // Progress bar
@@ -2020,7 +2108,7 @@
         opts.forEach(opt => {
           const selected = userAns === opt.key;
           let cls = 'border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500';
-          if (isSubmitted && qz.mode === 'practice') {
+          if (isSubmitted) {
             if (opt.key === q.answer) cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-200';
             else if (selected && opt.key !== q.answer) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-500/15 text-rose-900 dark:text-rose-200';
           } else if (selected) {
@@ -2028,7 +2116,7 @@
           }
           const keyArg = typeof opt.key === 'boolean' ? opt.key : `'${opt.key}'`;
           inputHtml += `
-            <button ${isSubmitted && qz.mode === 'practice' ? 'disabled' : ''} onclick="selectOption(${keyArg})" class="w-full text-left flex items-start gap-3 p-4 rounded-xl border-2 transition-all ${cls}">
+            <button ${isSubmitted ? 'disabled' : ''} onclick="selectOption(${keyArg})" class="w-full text-left flex items-start gap-3 p-4 rounded-xl border-2 transition-all ${cls}">
               <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 bg-slate-100 dark:bg-slate-800">${typeof opt.key === 'boolean' ? (opt.key ? 'T' : 'F') : opt.key}</span>
               <span class="prose-content text-sm leading-relaxed pt-0.5">${renderRichText(opt.text)}</span>
             </button>
@@ -2042,28 +2130,28 @@
           const selected = selectedArr.includes(opt.key);
           const inAns = Array.isArray(q.answer) && q.answer.includes(opt.key);
           let cls = 'border-slate-200 dark:border-slate-700 hover:border-indigo-400';
-          if (isSubmitted && qz.mode === 'practice') {
+          if (isSubmitted) {
             if (inAns) cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15';
             else if (selected && !inAns) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-500/15';
           } else if (selected) {
             cls = 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15';
           }
           inputHtml += `
-            <button ${isSubmitted && qz.mode === 'practice' ? 'disabled' : ''} onclick="toggleMultiOption('${opt.key}')" class="w-full text-left flex items-start gap-3 p-4 rounded-xl border-2 transition-all ${cls}">
+            <button ${isSubmitted ? 'disabled' : ''} onclick="toggleMultiOption('${opt.key}')" class="w-full text-left flex items-start gap-3 p-4 rounded-xl border-2 transition-all ${cls}">
               <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${selected ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}">${opt.key}</span>
               <span class="prose-content text-sm leading-relaxed pt-0.5">${renderRichText(opt.text)}</span>
             </button>
           `;
         });
         inputHtml += `</div>`;
-        if (!isSubmitted || qz.mode === 'exam') {
+        if (!isSubmitted) {
           inputHtml += `<button onclick="submitCurrentQuestion()" class="mt-3 px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white">确认多选答案</button>`;
         }
       } else if (q.type === 'short') {
         const draft = qz.shortDrafts[q.id] || '';
         inputHtml = `
           <div class="space-y-3">
-            <textarea oninput="state.quiz.shortDrafts['${q.id}'] = this.value" rows="4" placeholder="在此输入你的解题思路、草稿或证明步骤..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(draft)}</textarea>
+            <textarea oninput="onShortDraftInput('${q.id}', this.value)" rows="4" placeholder="在此输入你的解题思路、草稿或证明步骤..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(draft)}</textarea>
             ${!isSubmitted ? `
               <button onclick="revealShortAnswer()" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white">对照参考答案</button>
             ` : `
@@ -2094,8 +2182,8 @@
         </div>
       ` : '';
 
-      // Explanation & Personal Note Box (shown after submit in practice mode)
-      const showExp = isSubmitted && qz.mode === 'practice';
+      // Explanation & Personal Note Box (shown after submit)
+      const showExp = isSubmitted;
       const correct = showExp ? isAnswerCorrect(q, userAns) : false;
       const expHtml = showExp ? `
         <div class="${revealChanged ? 'anim-rise ' : ''}p-5 rounded-2xl border ${q.type === 'short' && userAns === undefined ? 'bg-slate-50 border-slate-200 dark:bg-slate-800/40 dark:border-slate-700' : (correct ? 'bg-emerald-50/70 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/30' : 'bg-rose-50/70 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/30')} space-y-3">
@@ -2114,8 +2202,8 @@
       // Bottom Question Grid
       const gridHtml = qz.questions.map((item, idx) => {
         const sub = qz.submitted[item.id];
-        const cor = sub && qz.mode === 'practice' && isAnswerCorrect(item, qz.answers[item.id]);
-        const wrg = sub && qz.mode === 'practice' && qz.answers[item.id] !== undefined && !cor;
+        const cor = sub && isAnswerCorrect(item, qz.answers[item.id]);
+        const wrg = sub && qz.answers[item.id] !== undefined && !cor;
         const active = idx === qz.index;
         let bg = 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
         if (cor) bg = 'bg-emerald-500 text-white';
@@ -2161,10 +2249,7 @@
             <button ${qz.index === 0 ? 'disabled' : ''} onclick="jumpQuiz(${qz.index - 1})" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40">← 上一题</button>
             ${qz.index < qz.questions.length - 1
               ? `<button onclick="jumpQuiz(${qz.index + 1})" class="px-5 py-2 rounded-xl text-sm font-medium bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900">下一题 →</button>`
-              : (qz.mode === 'exam'
-                  ? `<button onclick="finishExam()" class="px-5 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white">提交答卷</button>`
-                  : `<button onclick="navigate('dashboard')" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white">完成并返回</button>`
-                )
+              : `<button onclick="finishQuizSession()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white">完成并返回</button>`
             }
           </div>
 
@@ -2182,10 +2267,9 @@
       const qz = state.quiz;
       const q = qz.questions[qz.index];
       qz.answers[q.id] = key;
-      if (qz.mode === 'practice') {
-        qz.submitted[q.id] = true;
-        await recordAttempt(q, key, isAnswerCorrect(q, key));
-      }
+      qz.submitted[q.id] = true;
+      await recordAttempt(q, key, isAnswerCorrect(q, key));
+      saveQuizSession();
       renderQuizView();
     }
 
@@ -2197,6 +2281,7 @@
       if (idx >= 0) arr.splice(idx, 1);
       else arr.push(key);
       qz.answers[q.id] = arr;
+      saveQuizSession();
       renderQuizView();
     }
 
@@ -2208,15 +2293,15 @@
         return;
       }
       qz.submitted[q.id] = true;
-      if (qz.mode === 'practice') {
-        await recordAttempt(q, qz.answers[q.id], isAnswerCorrect(q, qz.answers[q.id]));
-      }
+      await recordAttempt(q, qz.answers[q.id], isAnswerCorrect(q, qz.answers[q.id]));
+      saveQuizSession();
       renderQuizView();
     }
 
     function revealShortAnswer() {
       const q = state.quiz.questions[state.quiz.index];
       state.quiz.submitted[q.id] = true;
+      saveQuizSession();
       renderQuizView();
     }
 
@@ -2225,12 +2310,14 @@
       const ans = correct ? 'self-correct' : 'self-wrong';
       state.quiz.answers[q.id] = ans;
       await recordAttempt(q, ans, correct);
+      saveQuizSession();
       renderQuizView();
     }
 
     function toggleHint() {
       const q = state.quiz.questions[state.quiz.index];
       state.quiz.showHint[q.id] = !state.quiz.showHint[q.id];
+      saveQuizSession();
       renderQuizView();
     }
 
@@ -2255,41 +2342,8 @@
     function jumpQuiz(idx) {
       if (idx < 0 || idx >= state.quiz.questions.length) return;
       state.quiz.index = idx;
+      saveQuizSession();
       renderQuizView();
-    }
-
-    async function finishExam() {
-      const qz = state.quiz;
-      for (const q of qz.questions) {
-        const userAns = qz.answers[q.id];
-        if (userAns !== undefined) {
-          await recordAttempt(q, userAns, isAnswerCorrect(q, userAns));
-        }
-        qz.submitted[q.id] = true;
-      }
-      navigate('report');
-    }
-
-    function renderReportView() {
-      const qz = state.quiz;
-      const total = qz.questions.length;
-      const correctCount = qz.questions.filter(q => isAnswerCorrect(q, qz.answers[q.id])).length;
-      const score = total ? Math.round((correctCount / total) * 100) : 0;
-
-      const main = document.getElementById('main-content');
-      main.innerHTML = `
-        <div class="max-w-3xl mx-auto space-y-6">
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3 shadow-sm">
-            <div class="text-sm text-slate-500">测验完成 · 用时 ${formatTime(qz.timerSec)}</div>
-            <div class="text-5xl font-bold text-indigo-600 dark:text-indigo-400">${score}%</div>
-            <div class="text-sm text-slate-600 dark:text-slate-300">答对 ${correctCount} / ${total} 题，错题已自动收录至错题本</div>
-            <div class="pt-3 flex justify-center gap-3">
-              <button onclick="navigate('dashboard')" class="px-5 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700">返回总览</button>
-              <button onclick="navigate('wrongbook')" class="px-5 py-2 rounded-xl text-sm font-medium bg-rose-600 text-white">查看错题本</button>
-            </div>
-          </div>
-        </div>
-      `;
     }
 
     // ----------------- VIEW: Wrong Book -----------------
@@ -2358,7 +2412,7 @@
 
     function practiceWrongItems() {
       if (!window._currentWrongItems || window._currentWrongItems.length === 0) return;
-      startQuizSession('错题重刷', [...window._currentWrongItems], 'practice');
+      startQuizSession('错题重刷', [...window._currentWrongItems]);
     }
 
     async function toggleMastered(qid) {
@@ -2630,7 +2684,7 @@
       }
       const q = state.quiz.questions[state.quiz.index];
       if (q.type === 'single' && ['A', 'B', 'C', 'D'].includes(key)) {
-        if (!state.quiz.submitted[q.id] || state.quiz.mode === 'exam') selectOption(key);
+        if (!state.quiz.submitted[q.id]) selectOption(key);
       }
     });
 
