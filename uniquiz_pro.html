@@ -150,6 +150,25 @@
       padding: 0.35rem 0;
     }
 
+    /* ============ 打印 / 导出 PDF ============ */
+    #print-root { display: none; }
+    @media print {
+      body { background: #fff !important; background-image: none !important; }
+      #app, #toast-container { display: none !important; }
+      #print-root { display: block !important; color: #111827; }
+      #print-root .print-title { font-size: 22px; font-weight: 700; margin: 0 0 4px; }
+      #print-root .print-meta { font-size: 12px; color: #6b7280; margin-bottom: 16px; }
+      #print-root .prose-content { font-size: 13px; line-height: 1.75; }
+      #print-root .prose-content pre {
+        border: 1px solid #e5e7eb; background: #f8fafc; color: #111827; padding: 10px 12px; border-radius: 8px;
+      }
+      html.dark #print-root, html.dark #print-root * {
+        background-color: transparent !important; color: #111827 !important; border-color: #d1d5db !important;
+      }
+      html.dark #print-root pre { background-color: #f3f4f6 !important; }
+      @page { margin: 16mm; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
     }
@@ -509,6 +528,9 @@
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 打印 / 导出 PDF 的离屏容器 -->
+  <div id="print-root"></div>
 
   <!-- ================= APPLICATION LOGIC ================= -->
   <script>
@@ -972,7 +994,8 @@
         dirty: false,
         saveTimer: null,
         search: '',
-        editMode: false   // false = 只显示渲染结果，true = 显示 Markdown 源码
+        editMode: false,  // false = 只显示渲染结果，true = 显示 Markdown 源码
+        zoom: 1           // 笔记本字号缩放（预览与源码同步）
       }
     };
 
@@ -1438,6 +1461,10 @@
       progressList.forEach(p => { state.progressMap[p.id] = p; });
       state.history = await idbGetAll('history');
       state.notes = await idbGetAll('notes');
+      try {
+        const z = parseFloat(localStorage.getItem('uq-nb-zoom'));
+        if (Number.isFinite(z)) state.notebook.zoom = z;
+      } catch (e) { /* 忽略隐私模式限制 */ }
       await loadTaxonomy();
       updateWrongBadge();
       updateNoteBadge();
@@ -1540,6 +1567,9 @@
       };
       document.getElementById('page-title').textContent = titles[view] || 'UniQuiz Pro';
       document.getElementById('header-actions').innerHTML = '';
+
+      // 笔记本自带内部滚动区，页面本身不再上下滑动
+      document.getElementById('main-content').classList.toggle('overflow-hidden', view === 'notebook');
 
       if (view === 'dashboard') renderDashboard();
       else if (view === 'wrongbook') renderWrongBook();
@@ -2784,7 +2814,7 @@
       const d = nb.draft;
       if (!d) {
         return `
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center h-full min-h-[60vh] lg:min-h-0 text-center gap-3 p-8">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center h-full text-center gap-3 p-8">
           <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><i data-lucide="notebook-pen" class="w-6 h-6"></i></div>
           <div class="text-sm text-slate-500 dark:text-slate-400">左侧还没有笔记，新建一条或用 .md 文件导入吧。</div>
           <div class="flex items-center gap-2">
@@ -2797,7 +2827,7 @@
       }
       const edit = !!nb.editMode;
       return `
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col h-full min-h-[60vh] lg:min-h-0">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col h-full">
           <div class="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2 shrink-0">
             <input id="nb-title" value="${escapeAttr(d.title || '')}" oninput="notebookUpdate('title', this.value)" placeholder="笔记标题"
               class="flex-1 min-w-[9rem] bg-transparent text-sm font-semibold focus:outline-none" />
@@ -2813,11 +2843,17 @@
           ${edit ? `
           <textarea id="nb-source" spellcheck="false" oninput="notebookContentInput(this.value)" onkeydown="notebookEditorKeydown(event)"
             placeholder="# 在这里写 Markdown&#10;&#10;支持标题、列表、表格、代码块、$公式$ …&#10;Ctrl / ⌘ + S 保存"
-            class="flex-1 w-full min-h-0 resize-none font-mono text-[13px] leading-6 bg-slate-50 dark:bg-slate-950 p-4 outline-none focus:ring-2 focus:ring-indigo-500/40">${escapeHtml(d.content || '')}</textarea>` : `
-          <div id="nb-preview" class="flex-1 overflow-y-auto p-5 lg:p-6 min-h-0 prose-content text-sm leading-relaxed"></div>`}
+            style="font-size:${Math.round(13 * nb.zoom)}px"
+            class="flex-1 w-full min-h-0 resize-none font-mono leading-6 bg-slate-50 dark:bg-slate-950 p-4 outline-none focus:ring-2 focus:ring-indigo-500/40">${escapeHtml(d.content || '')}</textarea>` : `
+          <div id="nb-preview" class="flex-1 overflow-y-auto p-5 lg:p-6 min-h-0 prose-content text-sm leading-relaxed">
+            <div id="nb-preview-inner" style="zoom:${nb.zoom}"></div>
+          </div>`}
           <div class="px-3 py-2 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 flex-wrap shrink-0">
             <button onclick="saveNotebookDraft()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700">保存</button>
             <button onclick="exportNote('${jsArg(d.id)}')" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">导出 .md</button>
+            <button onclick="exportNotePdf('${jsArg(d.id)}')" class="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i>导出 PDF
+            </button>
             <div class="flex-1"></div>
             ${d.source === 'practice' ? `<span class="text-[11px] text-slate-400 flex items-center gap-1"><i data-lucide="link" class="w-3 h-3"></i>来自做题笔记</span>` : ''}
             <button onclick="deleteNote('${jsArg(d.id)}')" class="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">删除</button>
@@ -2830,14 +2866,40 @@
       if (!pane) return;
       pane.innerHTML = notebookEditorHtml();
       const d = state.notebook.draft;
-      const prev = document.getElementById('nb-preview');
+      const prev = document.getElementById('nb-preview-inner');
       if (prev) {
         prev.innerHTML = (d && (d.content || '').trim())
           ? renderRichText(d.content)
           : '<span class="text-slate-400 dark:text-slate-500">这条笔记还没有内容，点右上角「编辑」开始写 Markdown。</span>';
         enhanceRenderedContent(prev);
       }
+      applyNotebookZoom();
       if (window.lucide) lucide.createIcons();
+    }
+
+    // ---------- 字号 / 缩放 ----------
+    const NB_ZOOM_STEPS = [0.85, 1, 1.15, 1.35, 1.6, 1.9];
+    function notebookZoomLabel(z) {
+      const idx = NB_ZOOM_STEPS.indexOf(z);
+      return ['很小', '标准', '较大', '大', '很大', '特大'][idx] || '标准';
+    }
+    function applyNotebookZoom() {
+      const z = state.notebook.zoom;
+      const inner = document.getElementById('nb-preview-inner');
+      if (inner) inner.style.zoom = z;
+      const ta = document.getElementById('nb-source');
+      if (ta) ta.style.fontSize = `${Math.round(13 * z)}px`;
+      const lb = document.getElementById('nb-zoom-label');
+      if (lb) lb.textContent = notebookZoomLabel(z);
+    }
+    function setNotebookZoom(delta) {
+      const nb = state.notebook;
+      let i = NB_ZOOM_STEPS.indexOf(nb.zoom);
+      if (i < 0) i = 1;
+      i = Math.max(0, Math.min(NB_ZOOM_STEPS.length - 1, i + delta));
+      nb.zoom = NB_ZOOM_STEPS[i];
+      try { localStorage.setItem('uq-nb-zoom', String(nb.zoom)); } catch (e) { /* 忽略隐私模式限制 */ }
+      applyNotebookZoom();
     }
 
     function toggleNotebookEditMode() {
@@ -2868,7 +2930,7 @@
       }
 
       main.innerHTML = `
-        <div class="flex flex-col gap-3 h-auto lg:h-[calc(100vh-8rem)]">
+        <div class="flex flex-col gap-3 h-full">
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             <button onclick="startNewNote()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm shadow-indigo-500/30">
               <i data-lucide="plus" class="w-4 h-4"></i>新建笔记
@@ -2877,6 +2939,11 @@
               <i data-lucide="file-up" class="w-4 h-4"></i>导入 .md
               <input type="file" accept=".md,.markdown,.txt" class="hidden" onchange="handleNotebookMdImport(event)" />
             </label>
+            <div class="flex items-center gap-0.5 px-1 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+              <button onclick="setNotebookZoom(-1)" title="减小字号" class="w-7 h-6 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-[13px] font-semibold">A-</button>
+              <span id="nb-zoom-label" class="px-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 min-w-[3rem] text-center">${notebookZoomLabel(nb.zoom)}</span>
+              <button onclick="setNotebookZoom(1)" title="增大字号" class="w-7 h-6 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-[15px] font-semibold">A+</button>
+            </div>
             <div class="flex-1"></div>
             <div class="relative">
               <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
@@ -2884,8 +2951,8 @@
                 class="pl-9 pr-3 py-2 w-56 rounded-xl text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
           </div>
-          <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)] gap-3">
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 overflow-y-auto max-h-[34vh] lg:max-h-none min-h-0">
+          <div class="flex-1 min-h-0 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-1 gap-3">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 overflow-y-auto max-h-[28vh] lg:max-h-none min-h-0">
               <div id="nb-list">${notebookListHtml()}</div>
             </div>
             <div id="nb-editor-pane" class="min-h-0"></div>
@@ -3023,6 +3090,28 @@
       a.click();
       URL.revokeObjectURL(url);
       showToast('已导出 .md', 'success');
+    }
+
+    // 导出 PDF：把渲染后的笔记放进离屏容器，用浏览器「打印 → 另存为 PDF」
+    async function exportNotePdf(id) {
+      await flushNotebookDraft();
+      const n = state.notes.find(x => x.id === id) || state.notebook.draft;
+      if (!n) return;
+      const root = document.getElementById('print-root');
+      if (!root) return;
+      root.innerHTML = `
+        <div style="font-family:'Segoe UI',system-ui,'Microsoft YaHei',sans-serif;">
+          <div class="print-title">${escapeHtml(noteTitle(n))}</div>
+          ${n.subject ? `<div class="print-meta">${escapeHtml(n.subject)}</div>` : '<div class="print-meta"></div>'}
+          <div class="prose-content">${renderRichText(n.content || '')}</div>
+        </div>`;
+      enhanceRenderedContent(root);
+      showToast('已打开打印窗口，目标选「另存为 PDF」即可', 'info');
+      // 等一帧，确保公式 / 代码高亮已渲染完再唤起打印
+      setTimeout(() => {
+        window.print();
+        setTimeout(() => { root.innerHTML = ''; }, 600);
+      }, 150);
     }
 
     async function handleNotebookMdImport(e) {
