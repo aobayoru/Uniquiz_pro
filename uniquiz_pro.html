@@ -1133,28 +1133,140 @@
         .replace(/'/g, "\\'");
     }
 
-    // Simple Markdown renderer preserving LaTeX & fenced code blocks
+    // Markdown renderer: headings / lists / quotes / links / tables / code / strikethrough, LaTeX-safe
     function renderRichText(text) {
-      if (!text) return '';
+      if (text == null) return '';
+      const src = String(text).replace(/\r\n?/g, '\n');
+      if (!src.trim()) return '';
+
+      // 1. Extract fenced code blocks (kept verbatim)
       const codeBlocks = [];
-      // 1. Extract fenced code blocks
-      let html = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const withPlaceholders = src.replace(/```([\w+-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
         const idx = codeBlocks.length;
         const safeCode = escapeHtml(code.replace(/\n$/, ''));
-        codeBlocks.push(`<pre><code class="language-${lang || 'plaintext'}">${safeCode}</code></pre>`);
-        return `__CODE_BLOCK_${idx}__`;
+        codeBlocks.push(`<pre><code class="language-${escapeAttr(lang || 'plaintext')}">${safeCode}</code></pre>`);
+        return `\u0000CB${idx}\u0000`;
       });
-      // 2. Escape remaining HTML safely (preserve math delimiters)
-      html = escapeHtml(html);
-      // 3. Inline code
-      html = html.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`);
-      // 4. Bold
-      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-      // 5. Bullet list lines & newlines
-      html = html.replace(/\n/g, '<br />');
-      // 6. Restore code blocks
-      html = html.replace(/__CODE_BLOCK_(\d+)__/g, (_, idx) => codeBlocks[idx]);
-      return html;
+
+      const lines = withPlaceholders.split('\n');
+      const out = [];
+      const CB_RE = /^\u0000CB(\d+)\u0000$/;
+      const safeUrl = (u) => /^(https?:|mailto:|\/|#|\.\/|\.\.\/)/i.test(u);
+
+      // Inline formatting (input is HTML-escaped here)
+      const inline = (s) => {
+        let t = escapeHtml(s);
+        const codes = [];
+        const maths = [];
+        t = t.replace(/`([^`]+)`/g, (_, c) => { codes.push(`<code>${c}</code>`); return `\u0001IC${codes.length - 1}\u0001`; });
+        // Protect inline math $...$ so its characters aren't reformatted
+        t = t.replace(/\$([^$\n]+)\$/g, (m) => { maths.push(m); return `\u0002M${maths.length - 1}\u0002`; });
+        t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) =>
+          safeUrl(url) ? `<img src="${escapeAttr(url)}" alt="${escapeAttr(alt)}" class="max-w-full rounded-lg my-1" />` : m);
+        t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) =>
+          safeUrl(url) ? `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 underline underline-offset-2">${label}</a>` : m);
+        t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        t = t.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+        t = t.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+        t = t.replace(/(^|[^_\w])_([^_\n]+)_(?![_\w])/g, '$1<em>$2</em>');
+        t = t.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+        t = t.replace(/\u0001IC(\d+)\u0001/g, (_, k) => codes[+k]);
+        t = t.replace(/\u0002M(\d+)\u0002/g, (_, k) => maths[+k]);
+        return t;
+      };
+
+      const isHr = (l) => /^\s*([-*_])(\s*\1){2,}\s*$/.test(l);
+      const headingM = (l) => l.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+      const ulM = (l) => /^\s*[-*+]\s+/.test(l);
+      const olM = (l) => /^\s*\d+[.)]\s+/.test(l);
+      const quoteM = (l) => /^\s*>\s?/.test(l);
+      const isTableStart = (idx) => idx + 1 < lines.length &&
+        lines[idx].includes('|') && /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(lines[idx + 1]);
+      const isBlockStart = (idx) => {
+        const l = lines[idx];
+        return !l.trim() || CB_RE.test(l) || isHr(l) || headingM(l) || quoteM(l) ||
+          ulM(l) || olM(l) || isTableStart(idx) || /^\s*\$\$/.test(l);
+      };
+      const cells = (l) => {
+        let s = l.trim();
+        if (s.startsWith('|')) s = s.slice(1);
+        if (s.endsWith('|')) s = s.slice(0, -1);
+        return s.split('|').map((x) => x.trim());
+      };
+
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) { i++; continue; }
+        const cbm = line.match(CB_RE);
+        if (cbm) { out.push(codeBlocks[+cbm[1]]); i++; continue; }
+        if (isHr(line)) { out.push('<hr class="my-3 border-slate-200 dark:border-slate-700" />'); i++; continue; }
+
+        const hm = headingM(line);
+        if (hm) {
+          const cls = ['text-xl font-bold mt-2 mb-1', 'text-lg font-bold mt-2 mb-1', 'text-base font-semibold mt-2 mb-1', 'text-sm font-semibold mt-1.5 mb-0.5', 'text-sm font-semibold mt-1 mb-0.5', 'text-sm font-semibold mt-1 mb-0.5'][hm[1].length - 1];
+          out.push(`<div class="${cls}">${inline(hm[2])}</div>`);
+          i++; continue;
+        }
+
+        // Display math block: $$ ... $$
+        if (/^\s*\$\$/.test(line)) {
+          const buf = [];
+          while (i < lines.length) {
+            const t = lines[i].trim();
+            buf.push(lines[i]);
+            i++;
+            if (/\$\$\s*$/.test(t) && (t.length > 2 || buf.length > 1)) break;
+          }
+          out.push(`<div class="my-2 overflow-x-auto">${escapeHtml(buf.join('\n'))}</div>`);
+          continue;
+        }
+
+        // Table
+        if (isTableStart(i)) {
+          const head = cells(lines[i]);
+          i += 2;
+          const rows = [];
+          while (i < lines.length && lines[i].includes('|') && lines[i].trim()) { rows.push(cells(lines[i])); i++; }
+          out.push(`<div class="my-2 overflow-x-auto"><table class="min-w-full text-sm border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
+            <thead class="bg-slate-100 dark:bg-slate-800"><tr>${head.map((h) => `<th class="px-3 py-1.5 text-left font-semibold border-b border-slate-200 dark:border-slate-700">${inline(h)}</th>`).join('')}</tr></thead>
+            <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td class="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 align-top">${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table></div>`);
+          continue;
+        }
+
+        // Blockquote
+        if (quoteM(line)) {
+          const buf = [];
+          while (i < lines.length && quoteM(lines[i])) { buf.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+          out.push(`<blockquote class="border-l-4 border-indigo-300 dark:border-indigo-500/50 pl-3 my-2 text-slate-600 dark:text-slate-300">${buf.map(inline).join('<br />')}</blockquote>`);
+          continue;
+        }
+
+        // Unordered list
+        if (ulM(line)) {
+          const buf = [];
+          while (i < lines.length && ulM(lines[i])) { buf.push(lines[i].replace(/^\s*[-*+]\s+/, '')); i++; }
+          out.push(`<ul class="list-disc pl-5 space-y-0.5 my-1">${buf.map((x) => `<li>${inline(x)}</li>`).join('')}</ul>`);
+          continue;
+        }
+
+        // Ordered list
+        if (olM(line)) {
+          const buf = [];
+          while (i < lines.length && olM(lines[i])) { buf.push(lines[i].replace(/^\s*\d+[.)]\s+/, '')); i++; }
+          out.push(`<ol class="list-decimal pl-5 space-y-0.5 my-1">${buf.map((x) => `<li>${inline(x)}</li>`).join('')}</ol>`);
+          continue;
+        }
+
+        // Paragraph (group consecutive plain lines)
+        const buf = [];
+        while (i < lines.length && !isBlockStart(i)) { buf.push(lines[i]); i++; }
+        if (!buf.length) { i++; continue; }
+        out.push(`<div class="leading-relaxed">${buf.map(inline).join('<br />')}</div>`);
+      }
+
+      return out.join('');
     }
 
     function enhanceRenderedContent(rootEl) {
@@ -2193,9 +2305,11 @@
         </div>
         <div class="${revealChanged ? 'anim-rise ' : ''}bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
           <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between">
-            <span>个人笔记（自动保存到 IndexedDB）</span>
+            <span>个人笔记（支持 Markdown，自动保存）</span>
+            <span class="font-normal text-slate-400">实时预览</span>
           </div>
-          <textarea id="personal-note-input" onblur="saveCurrentNote(this.value)" rows="2" placeholder="记录你的易错点、灵感或推导关键..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(p.note || '')}</textarea>
+          <textarea id="personal-note-input" oninput="onNoteInput(this.value)" onblur="saveCurrentNote(this.value)" rows="3" placeholder="记录易错点、灵感或推导关键… 支持 Markdown：**粗体**、# 标题、- 列表、> 引用、'代码'、$公式$" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(p.note || '')}</textarea>
+          <div id="note-preview" class="prose-content text-sm leading-relaxed rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-2.5 text-slate-700 dark:text-slate-200">${p.note ? renderRichText(p.note) : '<span class="text-slate-400 dark:text-slate-500">支持 Markdown：**粗体**、# 标题、- 列表、> 引用、&#39;代码&#39;、$公式$ …</span>'}</div>
         </div>
       ` : '';
 
@@ -2321,6 +2435,15 @@
       renderQuizView();
     }
 
+    function onNoteInput(val) {
+      const box = document.getElementById('note-preview');
+      if (!box) return;
+      box.innerHTML = val.trim()
+        ? renderRichText(val)
+        : `<span class="text-slate-400 dark:text-slate-500">支持 Markdown：**粗体**、# 标题、- 列表、> 引用、'代码'、$公式$ …</span>`;
+      enhanceRenderedContent(box);
+    }
+
     async function saveCurrentNote(val) {
       const q = state.quiz.questions[state.quiz.index];
       const p = getProgress(q.id);
@@ -2398,7 +2521,7 @@
                         </button>
                       </div>
                       <div class="prose-content text-sm leading-relaxed">${renderRichText(q.question)}</div>
-                      ${p.note ? `<div class="text-xs p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200">笔记：${escapeHtml(p.note)}</div>` : ''}
+                      ${p.note ? `<div class="text-xs p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 prose-content leading-relaxed"><span class="font-semibold">笔记：</span>${renderRichText(p.note)}</div>` : ''}
                     </div>
                   `;
                 }).join('')
