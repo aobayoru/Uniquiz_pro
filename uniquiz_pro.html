@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>UniQuiz Pro — 个人智能刷题机与错题本</title>
+  <title>UniQuiz Pro</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Cpath d='M32 15 11 26l21 11 21-11L32 15Z' fill='%23ffffff'/%3E%3Cpath d='M21 34v9c0 3.3 4.9 6 11 6s11-2.7 11-6v-9l-11 5.6L21 34Z' fill='%23ffffff'/%3E%3C/svg%3E" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -171,8 +172,7 @@
             <i data-lucide="graduation-cap" class="w-5 h-5"></i>
           </div>
           <div>
-            <div class="font-bold text-sm leading-tight tracking-tight">UniQuiz Pro</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">智能刷题与错题本</div>
+            <div class="text-[15px] leading-tight tracking-tight" style="font-family:'Segoe UI Black','Segoe UI',system-ui,sans-serif;font-weight:900;">UniQuiz Pro</div>
           </div>
         </div>
         <button class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="toggleSidebar(false)">
@@ -196,6 +196,13 @@
         <button data-nav="bank" onclick="navigate('bank')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
           <i data-lucide="database" class="w-4 h-4"></i>
           <span>题库与收藏夹</span>
+        </button>
+        <button data-nav="notebook" onclick="navigate('notebook')" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <div class="flex items-center gap-3">
+            <i data-lucide="notebook-pen" class="w-4 h-4"></i>
+            <span>笔记本</span>
+          </div>
+          <span id="nav-note-badge" class="hidden px-2 py-0.5 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">0</span>
         </button>
 
         <div class="pt-4 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">数据管理</div>
@@ -509,7 +516,7 @@
     // 1. IndexedDB Persistence Layer
     // =========================================================
     const DB_NAME = 'UniQuizProDB';
-    const DB_VERSION = 1;
+    const DB_VERSION = 2;
     let db = null;
 
     function openDB() {
@@ -531,6 +538,11 @@
           }
           if (!database.objectStoreNames.contains('meta')) {
             database.createObjectStore('meta', { keyPath: 'key' });
+          }
+          if (!database.objectStoreNames.contains('notes')) {
+            // keyPath: note id -> { id, subject, title, content, source, questionId, createdAt }
+            const nStore = database.createObjectStore('notes', { keyPath: 'id' });
+            nStore.createIndex('subject', 'subject', { unique: false });
           }
         };
         req.onsuccess = () => { db = req.result; resolve(db); };
@@ -568,7 +580,7 @@
 
     // ---------- Sync-aware wrappers（全应用统一走这里）----------
     // 这些 store 需要与云端同步；history 仅本地使用。
-    const SYNCED_STORES = new Set(['questions', 'progress', 'meta']);
+    const SYNCED_STORES = new Set(['questions', 'progress', 'meta', 'notes']);
     const keyPathOf = (storeName) => (storeName === 'meta' ? 'key' : 'id');
 
     // 读取：自动过滤「删除墓碑」，调用方无感
@@ -646,18 +658,34 @@
       return activeCloud;
     }
 
-    const CLOUD_TABLES = { questions: 'uq_questions', progress: 'uq_progress', meta: 'uq_meta' };
+    const CLOUD_TABLES = { questions: 'uq_questions', progress: 'uq_progress', meta: 'uq_meta', notes: 'uq_notes' };
     const ROW_FIELDS = {
       questions: ['id', 'subject', 'chapter', 'type', 'difficulty', 'tags', 'question', 'options', 'answer', 'hint', 'explanation'],
       progress: ['id', 'attempts', 'wrongCount', 'lastWrongAt', 'lastUserAnswer', 'mastered', 'bookmarked', 'note', 'lastCorrect'],
-      meta: ['key', 'value']
+      meta: ['key', 'value'],
+      notes: ['id', 'subject', 'title', 'content', 'source', 'questionId', 'createdAt']
     };
     // 本地 camelCase 字段 → 云端 snake_case 列名
     const COL_MAP = {
       questions: {},
       progress: { wrongCount: 'wrong_count', lastWrongAt: 'last_wrong_at', lastUserAnswer: 'last_user_answer', lastCorrect: 'last_correct' },
-      meta: {}
+      meta: {},
+      notes: { questionId: 'question_id', createdAt: 'created_at' }
     };
+
+    // 云端尚不存在某张表时（例如还没跑新版建表 SQL），只跳过该表，不影响其它表同步
+    const disabledStores = new Set();
+    let missingTableWarned = false;
+    function isMissingTableError(err) {
+      const msg = (err && (err.message || err.details || err.hint)) || '';
+      const code = err && err.code;
+      return code === '42P01' || code === 'PGRST205' || /does not exist|schema cache|relation .* does not exist/i.test(msg);
+    }
+    function warnMissingTable() {
+      if (missingTableWarned) return;
+      missingTableWarned = true;
+      showToast('云端缺少「笔记本」数据表，笔记暂只存本机；请重跑建表 SQL 以开启笔记同步', 'info');
+    }
 
     let cloudClient = null;
     let cloudReady = false;
@@ -751,29 +779,33 @@
       flushing = true;
       const batch = Array.from(pendingUpserts.values());
       pendingUpserts.clear();
+      const failed = [];
       try {
         setSyncState('syncing');
         const byStore = {};
         batch.forEach(({ store, rec }) => {
+          if (disabledStores.has(store)) return;
           if (!byStore[store]) byStore[store] = [];
           byStore[store].push(toRow(store, rec));
         });
         for (const store of Object.keys(byStore)) {
           const { error } = await cloudClient.from(CLOUD_TABLES[store]).upsert(byStore[store], { onConflict: keyPathOf(store) });
-          if (error) throw error;
+          if (!error) continue;
+          if (isMissingTableError(error)) { disabledStores.add(store); warnMissingTable(); continue; }
+          throw error;
         }
         lastSyncAt = new Date();
-        setSyncState('synced');
+        if (pendingUpserts.size === 0) setSyncState('synced');
       } catch (e) {
         console.warn('[cloud] 推送失败，稍后重试', e);
-        batch.forEach(({ store, rec }) => {
-          pendingUpserts.set(`${store}:${rec[keyPathOf(store)]}`, { store, rec });
-        });
+        failed.push(...batch);
         setSyncState('offline');
-        if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 8000);
-      } finally {
-        flushing = false;
       }
+      failed.forEach(({ store, rec }) => {
+        pendingUpserts.set(`${store}:${rec[keyPathOf(store)]}`, { store, rec });
+      });
+      flushing = false;
+      if (failed.length && !flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 8000);
     }
 
     // 拉取云端 → 本地：按 updated_at 做「后写覆盖」合并，本地较新的则回推
@@ -781,11 +813,22 @@
       if (!cloudReady) return;
       lastPullAt = Date.now();
       setSyncState('syncing');
-      try {
-        let changed = false;
-        for (const store of Object.keys(CLOUD_TABLES)) {
-          const { data, error } = await cloudClient.from(CLOUD_TABLES[store]).select('*');
-          if (error) throw error;
+      let changed = false;
+      let failedStore = false;
+      for (const store of Object.keys(CLOUD_TABLES)) {
+        if (disabledStores.has(store)) continue;
+        let data = null;
+        try {
+          const res = await cloudClient.from(CLOUD_TABLES[store]).select('*');
+          if (res.error) throw res.error;
+          data = res.data;
+        } catch (e) {
+          if (isMissingTableError(e)) { disabledStores.add(store); warnMissingTable(); continue; }
+          console.warn('[cloud] 拉取失败', store, e);
+          failedStore = true;
+          continue;
+        }
+        try {
           const kp = keyPathOf(store);
           for (const row of (data || [])) {
             if (store === 'meta' && row[kp] === 'theme') continue; // 主题偏好不同步
@@ -799,14 +842,15 @@
               scheduleCloudUpsert(store, local);
             }
           }
+        } catch (e) {
+          console.warn('[cloud] 合并失败', store, e);
+          failedStore = true;
         }
-        if (changed) await loadAllData();
-        await flushNow();
-        if (syncState !== 'offline') setSyncState('synced');
-      } catch (e) {
-        console.warn('[cloud] 拉取失败', e);
-        setSyncState('offline');
       }
+      if (changed) await loadAllData();
+      await flushNow();
+      if (failedStore) setSyncState('offline');
+      else if (syncState !== 'offline') setSyncState('synced');
     }
 
     async function manualSync() {
@@ -880,6 +924,7 @@
     });
     window.addEventListener('pagehide', () => {
       if (state.view === 'quiz') saveQuizSession();
+      if (state.view === 'notebook') flushNotebookDraft();
       if (cloudReady && pendingUpserts.size) flushNow();
     });
 
@@ -891,6 +936,7 @@
       questions: [],
       progressMap: {},
       history: [],
+      notes: [],
       theme: 'light',
       taxonomy: { subjects: [] }, // 用户自定义课程/章节结构
       pendingQuizQuestions: [],
@@ -906,6 +952,14 @@
         showHint: {},    // qid -> boolean
         timerSec: 0,
         timerId: null
+      },
+      // Notebook (Markdown notes grouped by course)
+      notebook: {
+        activeId: null,
+        draft: null,      // { id, subject, title, content, source, questionId }
+        dirty: false,
+        saveTimer: null,
+        search: ''
       }
     };
 
@@ -1370,8 +1424,10 @@
       state.progressMap = {};
       progressList.forEach(p => { state.progressMap[p.id] = p; });
       state.history = await idbGetAll('history');
+      state.notes = await idbGetAll('notes');
       await loadTaxonomy();
       updateWrongBadge();
+      updateNoteBadge();
     }
 
     // ---- Taxonomy (user-defined course/chapter structure) ----
@@ -1430,6 +1486,18 @@
       }
     }
 
+    function updateNoteBadge() {
+      const badge = document.getElementById('nav-note-badge');
+      if (!badge) return;
+      const count = state.notes.length;
+      if (count > 0) {
+        badge.textContent = count;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
     // =========================================================
     // 6. Navigation & View Rendering
     // =========================================================
@@ -1438,12 +1506,13 @@
         clearInterval(state.quiz.timerId);
         state.quiz.timerId = null;
       }
+      if (state.view === 'notebook' && view !== 'notebook') flushNotebookDraft();
       state.view = view;
       toggleSidebar(false);
 
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const active = btn.dataset.nav === view;
-        btn.className = `nav-btn w-full flex items-center ${btn.dataset.nav === 'wrongbook' ? 'justify-between' : 'gap-3'} px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ` +
+        btn.className = `nav-btn w-full flex items-center ${(btn.dataset.nav === 'wrongbook' || btn.dataset.nav === 'notebook') ? 'justify-between' : 'gap-3'} px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ` +
           (active
             ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
             : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800');
@@ -1453,6 +1522,7 @@
         dashboard: '总览仪表盘',
         wrongbook: '智能错题本',
         bank: '题库与收藏夹',
+        notebook: '笔记本',
         quiz: state.quiz.title || '沉浸式刷题'
       };
       document.getElementById('page-title').textContent = titles[view] || 'UniQuiz Pro';
@@ -1461,6 +1531,7 @@
       if (view === 'dashboard') renderDashboard();
       else if (view === 'wrongbook') renderWrongBook();
       else if (view === 'bank') renderBank();
+      else if (view === 'notebook') renderNotebook();
       else if (view === 'quiz') { startQuizTimer(); renderQuizView(); }
 
       // 视图切换的丝滑淡入上浮
@@ -2306,7 +2377,9 @@
         <div class="${revealChanged ? 'anim-rise ' : ''}bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
           <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between">
             <span>个人笔记（支持 Markdown，自动保存）</span>
-            <span class="font-normal text-slate-400">实时预览</span>
+            <button onclick="saveNoteToNotebook()" class="flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10">
+              <i data-lucide="notebook-pen" class="w-3 h-3"></i>存入笔记本
+            </button>
           </div>
           <textarea id="personal-note-input" oninput="onNoteInput(this.value)" onblur="saveCurrentNote(this.value)" rows="3" placeholder="记录易错点、灵感或推导关键… 支持 Markdown：**粗体**、# 标题、- 列表、> 引用、'代码'、$公式$" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(p.note || '')}</textarea>
           <div id="note-preview" class="prose-content text-sm leading-relaxed rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-2.5 text-slate-700 dark:text-slate-200">${p.note ? renderRichText(p.note) : '<span class="text-slate-400 dark:text-slate-500">支持 Markdown：**粗体**、# 标题、- 列表、> 引用、&#39;代码&#39;、$公式$ …</span>'}</div>
@@ -2618,6 +2691,362 @@
     }
 
     // =========================================================
+    // 6b. Notebook —— Markdown 笔记（按课程分类，可跨端同步）
+    // =========================================================
+    function genNoteId() {
+      return 'note-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    function noteTitle(n) {
+      return ((n && n.title) || '').trim() || '未命名笔记';
+    }
+
+    function notebookSubjectOptions() {
+      const set = new Set(state.taxonomy.subjects.map(s => s.name));
+      state.notes.forEach(n => { if (n.subject) set.add(n.subject); });
+      return Array.from(set).filter(Boolean);
+    }
+
+    function notebookFilteredNotes() {
+      const q = (state.notebook.search || '').trim().toLowerCase();
+      let list = state.notes.slice();
+      if (q) {
+        list = list.filter(n =>
+          (n.title || '').toLowerCase().includes(q) ||
+          (n.content || '').toLowerCase().includes(q) ||
+          (n.subject || '').toLowerCase().includes(q));
+      }
+      return list;
+    }
+
+    function noteItemHtml(n) {
+      const active = state.notebook.activeId === n.id;
+      const snippet = (n.content || '').replace(/[#>*`_~\-|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 42);
+      return `<button onclick="openNote('${jsArg(n.id)}')" class="w-full text-left px-3 py-2 rounded-xl transition-colors ${active ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'}">
+        <div class="text-sm font-medium truncate">${escapeHtml(noteTitle(n))}</div>
+        ${snippet ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(snippet)}</div>` : ''}
+      </button>`;
+    }
+
+    function notebookListHtml() {
+      const list = notebookFilteredNotes();
+      if (!list.length) {
+        return `<div class="text-xs text-slate-400 px-3 py-8 text-center leading-relaxed">${state.notes.length ? '没有匹配的笔记' : '还没有笔记。<br>点「新建笔记」或用「导入 .md」开始。'}</div>`;
+      }
+      const groups = {};
+      list.forEach(n => {
+        const k = (n.subject || '').trim() || '未分类';
+        (groups[k] = groups[k] || []).push(n);
+      });
+      const keys = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'zh'));
+      return keys.map(k => {
+        const items = groups[k].sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
+        return `<div class="mb-3">
+          <div class="px-2 py-1 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+            <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>${escapeHtml(k)}
+            <span class="text-slate-300 dark:text-slate-600">${items.length}</span>
+          </div>
+          <div class="space-y-1 mt-0.5">${items.map(noteItemHtml).join('')}</div>
+        </div>`;
+      }).join('');
+    }
+
+    function refreshNotebookList() {
+      const box = document.getElementById('nb-list');
+      if (!box) return;
+      box.innerHTML = notebookListHtml();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateNotebookSaveState() {
+      const el = document.getElementById('nb-save-state');
+      if (!el) return;
+      const dirty = state.notebook.dirty;
+      el.textContent = dirty ? '未保存…' : '已保存';
+      el.className = `text-[11px] font-medium ${dirty ? 'text-amber-500' : 'text-emerald-500'}`;
+    }
+
+    function renderNotebook() {
+      const main = document.getElementById('main-content');
+      const nb = state.notebook;
+
+      // 默认打开最近编辑的一条
+      if (!nb.draft) {
+        const latest = state.notes.slice().sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0))[0];
+        if (latest) {
+          nb.activeId = latest.id;
+          nb.draft = {
+            id: latest.id, subject: latest.subject || '', title: latest.title || '',
+            content: latest.content || '', source: latest.source || 'manual',
+            questionId: latest.questionId || null, createdAt: latest.createdAt || latest.updated_at
+          };
+          nb.dirty = false;
+        }
+      }
+      const d = nb.draft;
+
+      const editorHtml = d ? `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col min-h-[62vh]">
+          <div class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
+            <input id="nb-title" value="${escapeAttr(d.title || '')}" oninput="notebookUpdate('title', this.value)" placeholder="笔记标题"
+              class="flex-1 min-w-[9rem] bg-transparent text-sm font-semibold focus:outline-none" />
+            <input id="nb-subject" list="nb-subject-list" value="${escapeAttr(d.subject || '')}" oninput="notebookUpdate('subject', this.value)" placeholder="课程 / 分类"
+              class="w-36 px-2 py-1 rounded-lg text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <datalist id="nb-subject-list">${notebookSubjectOptions().map(s => `<option value="${escapeAttr(s)}"></option>`).join('')}</datalist>
+            <span id="nb-save-state" class="text-[11px] font-medium ${nb.dirty ? 'text-amber-500' : 'text-emerald-500'}">${nb.dirty ? '未保存…' : '已保存'}</span>
+          </div>
+          <div class="grid grid-cols-1 xl:grid-cols-2 divide-y xl:divide-y-0 xl:divide-x divide-slate-200 dark:divide-slate-800 flex-1 min-h-0">
+            <textarea id="nb-source" spellcheck="false" oninput="notebookContentInput(this.value)" onkeydown="notebookEditorKeydown(event)"
+              placeholder="# 在这里写 Markdown&#10;&#10;支持标题、列表、表格、代码块、$公式$ …&#10;Ctrl / ⌘ + S 保存"
+              class="w-full h-full min-h-[42vh] resize-none font-mono text-[13px] leading-6 bg-slate-50 dark:bg-slate-950 p-4 outline-none focus:ring-2 focus:ring-indigo-500/40">${escapeHtml(d.content || '')}</textarea>
+            <div id="nb-preview" class="overflow-y-auto p-4 min-h-[42vh] max-h-[70vh] prose-content text-sm leading-relaxed"></div>
+          </div>
+          <div class="px-3 py-2 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 flex-wrap">
+            <button onclick="saveNotebookDraft()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700">保存</button>
+            <button onclick="exportNote('${jsArg(d.id)}')" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">导出 .md</button>
+            <div class="flex-1"></div>
+            ${d.source === 'practice' ? `<span class="text-[11px] text-slate-400 flex items-center gap-1"><i data-lucide="link" class="w-3 h-3"></i>来自做题笔记</span>` : ''}
+            <button onclick="deleteNote('${jsArg(d.id)}')" class="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">删除</button>
+          </div>
+        </div>` : `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center min-h-[62vh] text-center gap-3 p-8">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><i data-lucide="notebook-pen" class="w-6 h-6"></i></div>
+          <div class="text-sm text-slate-500 dark:text-slate-400">左侧还没有笔记，新建一条或用 .md 文件导入吧。</div>
+          <div class="flex items-center gap-2">
+            <button onclick="startNewNote()" class="px-4 py-2 rounded-xl text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700">新建笔记</button>
+            <label class="px-4 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+              导入 .md<input type="file" accept=".md,.markdown,.txt" class="hidden" onchange="handleNotebookMdImport(event)" />
+            </label>
+          </div>
+        </div>`;
+
+      main.innerHTML = `
+        <div class="max-w-7xl mx-auto space-y-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="startNewNote()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm shadow-indigo-500/30">
+              <i data-lucide="plus" class="w-4 h-4"></i>新建笔记
+            </button>
+            <label class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+              <i data-lucide="file-up" class="w-4 h-4"></i>导入 .md
+              <input type="file" accept=".md,.markdown,.txt" class="hidden" onchange="handleNotebookMdImport(event)" />
+            </label>
+            <div class="flex-1"></div>
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+              <input id="nb-search" value="${escapeAttr(nb.search || '')}" oninput="onNotebookSearch(this.value)" placeholder="搜索标题 / 内容…"
+                class="pl-9 pr-3 py-2 w-56 rounded-xl text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-[17rem_minmax(0,1fr)] gap-4 items-start">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 lg:max-h-[calc(100vh-12rem)] overflow-y-auto">
+              <div id="nb-list">${notebookListHtml()}</div>
+            </div>
+            <div id="nb-editor-pane">${editorHtml}</div>
+          </div>
+        </div>
+      `;
+
+      const prev = document.getElementById('nb-preview');
+      if (prev) {
+        prev.innerHTML = (d && (d.content || '').trim())
+          ? renderRichText(d.content)
+          : '<span class="text-slate-400 dark:text-slate-500">在左侧输入 Markdown，这里实时预览…</span>';
+        enhanceRenderedContent(prev);
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function flushNotebookDraft() {
+      const nb = state.notebook;
+      if (nb.saveTimer) { clearTimeout(nb.saveTimer); nb.saveTimer = null; }
+      if (nb.dirty && nb.draft) await saveNotebookDraft();
+    }
+
+    async function saveNotebookDraft() {
+      const nb = state.notebook;
+      const d = nb.draft;
+      if (!d) return;
+      if (!(d.title || '').trim() && !(d.content || '').trim()) { nb.dirty = false; updateNotebookSaveState(); return; }
+      const rec = {
+        id: d.id,
+        subject: (d.subject || '').trim(),
+        title: d.title || '',
+        content: d.content || '',
+        source: d.source || 'manual',
+        questionId: d.questionId || null,
+        createdAt: d.createdAt || new Date().toISOString()
+      };
+      const saved = await idbPut('notes', rec);
+      const idx = state.notes.findIndex(n => n.id === rec.id);
+      if (idx >= 0) state.notes[idx] = { ...state.notes[idx], ...saved };
+      else state.notes.push(saved);
+      nb.dirty = false;
+      nb.draft = { ...d, createdAt: rec.createdAt };
+      updateNoteBadge();
+      refreshNotebookList();
+      updateNotebookSaveState();
+    }
+
+    function scheduleNotebookSave() {
+      const nb = state.notebook;
+      if (nb.saveTimer) clearTimeout(nb.saveTimer);
+      nb.saveTimer = setTimeout(() => { nb.saveTimer = null; saveNotebookDraft(); }, 900);
+    }
+
+    function notebookUpdate(field, val) {
+      const nb = state.notebook;
+      if (!nb.draft) return;
+      nb.draft[field] = val;
+      nb.dirty = true;
+      updateNotebookSaveState();
+      scheduleNotebookSave();
+    }
+
+    function notebookContentInput(val) {
+      const nb = state.notebook;
+      if (!nb.draft) return;
+      nb.draft.content = val;
+      nb.dirty = true;
+      updateNotebookSaveState();
+      const box = document.getElementById('nb-preview');
+      if (box) {
+        box.innerHTML = val.trim() ? renderRichText(val) : '<span class="text-slate-400 dark:text-slate-500">在左侧输入 Markdown，这里实时预览…</span>';
+        enhanceRenderedContent(box);
+      }
+      scheduleNotebookSave();
+    }
+
+    function notebookEditorKeydown(e) {
+      if (e.key !== 'Tab') return;
+      e.preventDefault();
+      const ta = e.target;
+      const s = ta.selectionStart, en = ta.selectionEnd;
+      ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(en);
+      ta.selectionStart = ta.selectionEnd = s + 2;
+      notebookContentInput(ta.value);
+    }
+
+    function onNotebookSearch(val) {
+      state.notebook.search = val;
+      refreshNotebookList();
+    }
+
+    async function openNote(id) {
+      await flushNotebookDraft();
+      const n = state.notes.find(x => x.id === id);
+      if (!n) return;
+      state.notebook.activeId = id;
+      state.notebook.draft = {
+        id: n.id, subject: n.subject || '', title: n.title || '', content: n.content || '',
+        source: n.source || 'manual', questionId: n.questionId || null, createdAt: n.createdAt || n.updated_at
+      };
+      state.notebook.dirty = false;
+      renderNotebook();
+    }
+
+    async function startNewNote(preset) {
+      await flushNotebookDraft();
+      const p = preset || {};
+      const id = genNoteId();
+      state.notebook.activeId = id;
+      state.notebook.draft = {
+        id, subject: p.subject || '', title: p.title || '', content: p.content || '',
+        source: p.source || 'manual', questionId: p.questionId || null, createdAt: new Date().toISOString()
+      };
+      state.notebook.dirty = true;
+      if (state.view !== 'notebook') { navigate('notebook'); } else { renderNotebook(); }
+      const ta = document.getElementById('nb-source');
+      if (ta) ta.focus();
+    }
+
+    async function deleteNote(id) {
+      const n = state.notes.find(x => x.id === id);
+      const ok = await customConfirm('删除笔记', `确定删除「${noteTitle(n || {})}」吗？此操作会同步到其它设备。`);
+      if (!ok) return;
+      await idbDelete('notes', id);
+      state.notes = state.notes.filter(x => x.id !== id);
+      if (state.notebook.activeId === id) {
+        state.notebook.activeId = null;
+        state.notebook.draft = null;
+        state.notebook.dirty = false;
+      }
+      updateNoteBadge();
+      renderNotebook();
+      showToast('笔记已删除', 'info');
+    }
+
+    function exportNote(id) {
+      const n = state.notes.find(x => x.id === id) || state.notebook.draft;
+      if (!n) return;
+      const name = noteTitle(n).replace(/[\\/:*?"<>|]/g, '_');
+      const blob = new Blob([n.content || ''], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${name}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已导出 .md', 'success');
+    }
+
+    async function handleNotebookMdImport(e) {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        let title = file.name.replace(/\.(md|markdown|txt)$/i, '');
+        let content = text;
+        // 若正文首行是 H1 标题，用它作为笔记标题并从正文移除该行
+        const lines = content.split('\n');
+        const firstIdx = lines.findIndex(l => l.trim() !== '');
+        if (firstIdx >= 0 && /^#\s+/.test(lines[firstIdx])) {
+          title = lines[firstIdx].replace(/^#\s+/, '').trim() || title;
+          lines.splice(firstIdx, 1);
+          content = lines.join('\n').replace(/^\n+/, '');
+        }
+        const subject = (state.notebook.draft && state.notebook.draft.subject) || '';
+        await startNewNote({ title, subject, content, source: 'manual' });
+        await saveNotebookDraft();
+        showToast(`已导入 ${file.name}`, 'success');
+      } catch (err) {
+        showToast(`导入失败：${err.message}`, 'error');
+      }
+    }
+
+    // 把「做题时顺手记的笔记」存入笔记本
+    async function saveNoteToNotebook() {
+      const q = state.quiz.questions[state.quiz.index];
+      if (!q) return;
+      const p = getProgress(q.id);
+      const noteText = (p.note || '').trim();
+      if (!noteText) { showToast('先在下方写点笔记内容，再存入笔记本', 'info'); return; }
+      const derived = (q.question || '').replace(/[#*`>$\[\]()\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24) || '题目笔记';
+      const rec = state.notes.find(n => n.questionId === q.id);
+      const id = rec ? rec.id : genNoteId();
+      const payload = {
+        id,
+        subject: q.subject || '',
+        title: rec ? rec.title : derived,
+        content: noteText,
+        source: 'practice',
+        questionId: q.id,
+        createdAt: rec ? (rec.createdAt || rec.updated_at) : new Date().toISOString()
+      };
+      const saved = await idbPut('notes', payload);
+      const idx = state.notes.findIndex(n => n.id === id);
+      if (idx >= 0) state.notes[idx] = { ...state.notes[idx], ...saved };
+      else state.notes.push(saved);
+      if (state.notebook.activeId === id && state.notebook.draft) {
+        state.notebook.draft.content = noteText;
+        state.notebook.draft.source = 'practice';
+        state.notebook.dirty = false;
+      }
+      updateNoteBadge();
+      showToast(rec ? '已更新到笔记本' : '已存入笔记本', 'success');
+    }
+
+    // =========================================================
     // 7. JSON Import (Schema v1.0) & Backup Sync
     // =========================================================
     function openImportModal() {
@@ -2750,6 +3179,7 @@
         taxonomy: state.taxonomy,
         questions: await idbGetAll('questions'),
         progress: await idbGetAll('progress'),
+        notes: await idbGetAll('notes'),
         history: await idbGetAll('history')
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -2774,10 +3204,12 @@
         if (mode === 'overwrite') {
           await idbClear('questions');
           await idbClear('progress');
+          await idbClear('notes');
           await idbClear('history');
         }
         for (const q of data.questions) await idbPut('questions', q);
         for (const p of (data.progress || [])) await idbPut('progress', p);
+        for (const n of (data.notes || [])) await idbPut('notes', n);
         if (mode === 'overwrite') {
           if (data.taxonomy && Array.isArray(data.taxonomy.subjects)) {
             await idbPut('meta', { key: 'taxonomy', value: data.taxonomy });
@@ -2794,6 +3226,15 @@
       }
       e.target.value = '';
     }
+
+    // Keyboard shortcut inside Notebook: Ctrl/⌘ + S 保存
+    document.addEventListener('keydown', (e) => {
+      if (state.view !== 'notebook') return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveNotebookDraft();
+      }
+    });
 
     // Keyboard shortcuts inside Quiz
     document.addEventListener('keydown', (e) => {

@@ -12,7 +12,7 @@
 --
 --  2) 等 1~2 分钟项目初始化完成后，打开左侧「SQL Editor」，
 --     把本文件「第 2 部分」的 SQL 整段粘贴进去，点「Run」执行。
---     —— 执行前请先把脚本里两处 REPLACE_WITH_YOUR_SYNC_SECRET
+--     —— 执行前请先把脚本里 4 处 REPLACE_WITH_YOUR_SYNC_SECRET
 --        换成你自己想的一串随机字符（例如 uq-3f9a1c7e-我的专属密钥）。
 --        这串字符要跟网页配置里的 syncKey 完全一致。
 --
@@ -87,15 +87,30 @@ create table if not exists public.uq_meta (
   deleted    boolean not null default false
 );
 
+-- ---------- 表 4：笔记本（Markdown 笔记，按课程分类） ----------
+create table if not exists public.uq_notes (
+  id          text primary key,
+  subject     text,
+  title       text,
+  content     text,
+  source      text,
+  question_id text,
+  created_at  timestamptz default now(),
+  updated_at  timestamptz not null default now(),
+  deleted     boolean not null default false
+);
+
 -- ---------- 开启行级安全 ----------
 alter table public.uq_questions enable row level security;
 alter table public.uq_progress  enable row level security;
 alter table public.uq_meta      enable row level security;
+alter table public.uq_notes     enable row level security;
 
 -- ---------- 授权（Supabase 默认通常已授权，这里显式补一份以防万一） ----------
 grant select, insert, update, delete on public.uq_questions to anon;
 grant select, insert, update, delete on public.uq_progress  to anon;
 grant select, insert, update, delete on public.uq_meta      to anon;
+grant select, insert, update, delete on public.uq_notes     to anon;
 
 -- ---------- 策略：请求头 x-sync-key 必须匹配才放行 ----------
 -- （网页会通过 supabase-js 的 global.headers 自动带上这个头）
@@ -117,6 +132,14 @@ create policy "uq_meta_sync_guard" on public.uq_meta
   using      ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' )
   with check ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' );
 
+drop policy if exists "uq_notes_sync_guard" on public.uq_notes;
+create policy "uq_notes_sync_guard" on public.uq_notes
+  for all to anon
+  using      ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' )
+  with check ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' );
+
 -- =====================================================================
 --  完成。回到网页配置 CLOUD_CONFIG 填好 url / anonKey / syncKey 即可。
+--  提示：脚本可重复执行（create table if not exists / drop policy if exists），
+--        已建过旧版表的项目，重跑一次即可补上「笔记本」所需的 uq_notes 表。
 -- =====================================================================
