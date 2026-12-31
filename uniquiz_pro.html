@@ -725,15 +725,28 @@
     // 云端尚不存在某张表时（例如还没跑新版建表 SQL），只跳过该表，不影响其它表同步
     const disabledStores = new Set();
     let missingTableWarned = false;
-    function isMissingTableError(err) {
-      const msg = (err && (err.message || err.details || err.hint)) || '';
-      const code = err && err.code;
-      return code === '42P01' || code === 'PGRST205' || /does not exist|schema cache|relation .* does not exist/i.test(msg);
+    function errorText(err) {
+      return String((err && (err.message || err.details || err.hint || err.code)) || err || '');
     }
-    function warnMissingTable() {
+    // 只认「整张表不存在」。列缺失的报错里也有 does not exist，不能当成缺表，
+    // 否则笔记推送失败会被悄悄丢掉，诊断仍显示「正常」。
+    function isMissingTableError(err) {
+      const msg = errorText(err);
+      const code = err && err.code;
+      if (code === '42703' || code === 'PGRST204' || /column /i.test(msg)) return false;
+      return code === '42P01' || code === 'PGRST205' ||
+        /could not find the table|schema cache|relation ["']?[\w.]+["']? does not exist/i.test(msg);
+    }
+    function isMissingColumnError(err) {
+      const msg = errorText(err);
+      const code = err && err.code;
+      return code === '42703' || code === 'PGRST204' || /column .* does not exist|could not find the ['"]?\w+['"]? column/i.test(msg);
+    }
+    function warnMissingTable(store) {
       if (missingTableWarned) return;
       missingTableWarned = true;
-      showToast('云端缺少「笔记本」数据表，笔记暂只存本机；请重跑建表 SQL 以开启笔记同步', 'info');
+      const name = { questions: '题库', progress: '进度', meta: '课程结构', notes: '笔记本' }[store] || '部分数据';
+      showToast(`云端缺少「${name}」数据表，这部分暂只存本机；请重跑建表 SQL`, 'info');
     }
 
     let cloudClient = null;
@@ -814,50 +827,137 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    function scheduleCloudUpsert(store, rec) {
-      if (!cloudReady || !SYNCED_STORES.has(store)) return;
+    const storeSyncErrors = {};
+    let flushAgain = false;
+
+    function recTime(rec) {
+      const t = Date.parse(rec && rec.updated_at);
+      return Number.isFinite(t) ? t : 0;
+    }
+
+    function setStoreError(store, short, detail) {
+      storeSyncErrors[store] = { short, detail: detail || short };
+    }
+    function clearStoreError(store) { delete storeSyncErrors[store]; }
+
+    function scheduleCloudUpsert(store, rec, hold) {
+      if (!cloudReady || !SYNCED_STORES.has(store) || !rec) return;
       if (store === 'meta' && rec.key === 'theme') return; // 主题偏好保留在本设备
       const kp = keyPathOf(store);
+      if (rec[kp] == null || rec[kp] === '') return;
       pendingUpserts.set(`${store}:${rec[kp]}`, { store, rec });
+      if (hold) return;
       if (flushTimer) clearTimeout(flushTimer);
       flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 600);
     }
 
+    async function fetchAllCloudRows(store) {
+      const pageSize = 1000;
+      const rows = [];
+      for (let from = 0; ; from += pageSize) {
+        const res = await cloudClient.from(CLOUD_TABLES[store]).select('*').range(from, from + pageSize - 1);
+        if (res.error) throw res.error;
+        const chunk = res.data || [];
+        rows.push(...chunk);
+        if (chunk.length < pageSize) break;
+      }
+      return rows;
+    }
+
+    async function upsertStoreRows(store, items) {
+      const chunkSize = 80;
+      for (let i = 0; i < items.length; i += chunkSize) {
+        const chunk = items.slice(i, i + chunkSize);
+        const { error } = await cloudClient.from(CLOUD_TABLES[store]).upsert(chunk.map(item => item.row), { onConflict: keyPathOf(store) });
+        if (error) return error;
+      }
+      return null;
+    }
+
+    let flushWait = null;
     async function flushNow() {
-      if (!cloudReady || flushing || pendingUpserts.size === 0) return;
+      if (!cloudReady) return;
+      if (flushing) { flushAgain = true; return flushWait; }
+      if (pendingUpserts.size === 0) return;
       flushing = true;
+      let resolveWait = () => {};
+      flushWait = new Promise(resolve => { resolveWait = resolve; });
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
       const batch = Array.from(pendingUpserts.values());
       pendingUpserts.clear();
       const failed = [];
+      let retryable = false;
+      let hardError = false;
       try {
         setSyncState('syncing');
         const byStore = {};
-        batch.forEach(({ store, rec }) => {
-          if (disabledStores.has(store)) return;
-          if (!byStore[store]) byStore[store] = [];
-          byStore[store].push(toRow(store, rec));
+        batch.forEach((item) => {
+          if (disabledStores.has(item.store)) return;
+          if (!byStore[item.store]) byStore[item.store] = [];
+          byStore[item.store].push({ store: item.store, rec: item.rec, row: toRow(item.store, item.rec) });
         });
         for (const store of Object.keys(byStore)) {
-          const { error } = await cloudClient.from(CLOUD_TABLES[store]).upsert(byStore[store], { onConflict: keyPathOf(store) });
-          if (!error) continue;
-          if (isMissingTableError(error)) { disabledStores.add(store); warnMissingTable(); continue; }
-          throw error;
+          const items = byStore[store];
+          const error = await upsertStoreRows(store, items);
+          if (!error) { clearStoreError(store); continue; }
+          console.warn('[cloud] 推送失败', store, error);
+          if (isMissingTableError(error)) {
+            disabledStores.add(store);
+            setStoreError(store, '云端缺表', '到 Supabase → SQL Editor 重跑 supabase_setup.sql（同步密钥要和网页一致），再点「立即同步」。');
+            warnMissingTable(store);
+            continue;
+          }
+          failed.push(...items);
+          if (isMissingColumnError(error)) {
+            setStoreError(store, '表结构过旧', `云端「${CLOUD_TABLES[store]}」缺列：${errorText(error)}。请重跑 supabase_setup.sql 里的补列语句后再同步。`);
+            hardError = true;
+          } else {
+            setStoreError(store, '推送失败', errorText(error));
+            retryable = true;
+            hardError = true;
+          }
         }
-        lastSyncAt = new Date();
-        if (pendingUpserts.size === 0) setSyncState('synced');
+        if (!hardError && pendingUpserts.size === 0) {
+          lastSyncAt = new Date();
+          setSyncState('synced');
+        }
       } catch (e) {
         console.warn('[cloud] 推送失败，稍后重试', e);
         failed.push(...batch);
+        retryable = true;
+        hardError = true;
         setSyncState('offline');
       }
       failed.forEach(({ store, rec }) => {
+        if (!store || !rec) return;
         pendingUpserts.set(`${store}:${rec[keyPathOf(store)]}`, { store, rec });
       });
+      if (hardError) setSyncState('offline');
       flushing = false;
-      if (failed.length && !flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 8000);
+      resolveWait();
+      flushWait = null;
+      if (retryable && !flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 8000);
+      else if (!hardError && (flushAgain || pendingUpserts.size)) {
+        flushAgain = false;
+        await flushNow();
+      }
     }
 
-    // 拉取云端 → 本地：按 updated_at 做「后写覆盖」合并，本地较新的则回推
+    // 同一条记录谁覆盖谁：时间新的赢；时间相同则「已删除」赢，避免删了又被旧副本救回来。
+    function mergeDecision(local, remoteRow) {
+      if (!local) return 'pull';
+      if (!remoteRow) return 'push';
+      const localTime = recTime(local);
+      const remoteTime = recTime(remoteRow);
+      const localDeleted = !!local.deleted;
+      const remoteDeleted = !!remoteRow.deleted;
+      if (remoteTime > localTime) return 'pull';
+      if (localTime > remoteTime) return 'push';
+      if (localDeleted !== remoteDeleted) return localDeleted ? 'push' : 'pull';
+      return 'keep';
+    }
+
+    // 拉取云端 → 本地，并把云端还没有、或本机更新的记录（含删除墓碑）补传上去
     async function cloudPull() {
       if (!cloudReady) return;
       lastPullAt = Date.now();
@@ -865,48 +965,59 @@
       let changed = false;
       let failedStore = false;
       for (const store of Object.keys(CLOUD_TABLES)) {
-        if (disabledStores.has(store)) continue;
         let data = null;
         try {
-          const res = await cloudClient.from(CLOUD_TABLES[store]).select('*');
-          if (res.error) throw res.error;
-          data = res.data;
+          data = await fetchAllCloudRows(store);
+          disabledStores.delete(store);
+          if (storeSyncErrors[store] && storeSyncErrors[store].short === '云端缺表') clearStoreError(store);
         } catch (e) {
-          if (isMissingTableError(e)) { disabledStores.add(store); warnMissingTable(); continue; }
+          if (isMissingTableError(e)) {
+            disabledStores.add(store);
+            setStoreError(store, '云端缺表', '到 Supabase → SQL Editor 重跑 supabase_setup.sql（同步密钥要和网页一致），再点「立即同步」。');
+            warnMissingTable(store);
+            continue;
+          }
           console.warn('[cloud] 拉取失败', store, e);
+          setStoreError(store, '读取失败', errorText(e));
           failedStore = true;
           continue;
         }
         try {
           const kp = keyPathOf(store);
-          const seen = new Set();
-          for (const row of (data || [])) {
-            if (store === 'meta' && row[kp] === 'theme') continue; // 主题偏好不同步
-            seen.add(row[kp]);
-            const local = await idbGetRaw(store, row[kp]);
-            const remoteTime = Date.parse(row.updated_at) || 0;
-            const localTime = local ? (Date.parse(local.updated_at) || 0) : -1;
-            if (!local || remoteTime > localTime) {
+          const remoteByKey = new Map();
+          for (const row of data) {
+            if (store === 'meta' && row[kp] === 'theme') continue;
+            if (row[kp] == null) continue;
+            remoteByKey.set(row[kp], row);
+          }
+          const localByKey = new Map();
+          for (const rec of await idbGetAllRaw(store)) {
+            if (store === 'meta' && rec[kp] === 'theme') continue;
+            if (rec[kp] == null) continue;
+            localByKey.set(rec[kp], rec);
+          }
+          for (const [key, row] of remoteByKey) {
+            const decision = mergeDecision(localByKey.get(key), row);
+            if (decision === 'pull') {
               await idbPutRaw(store, fromRow(store, row));
               changed = true;
-            } else if (localTime > remoteTime) {
-              scheduleCloudUpsert(store, local);
+            } else if (decision === 'push') {
+              scheduleCloudUpsert(store, localByKey.get(key), true);
             }
           }
-          // 云端还没有的本地记录（首次接通云端、或在另一台设备新导入的题库）→ 反向补齐上去
-          for (const rec of await idbGetAll(store)) {
-            if (store === 'meta' && rec[kp] === 'theme') continue;
-            if (!seen.has(rec[kp])) scheduleCloudUpsert(store, rec);
+          for (const [key, rec] of localByKey) {
+            if (!remoteByKey.has(key)) scheduleCloudUpsert(store, rec, true);
           }
         } catch (e) {
           console.warn('[cloud] 合并失败', store, e);
+          setStoreError(store, '合并失败', errorText(e));
           failedStore = true;
         }
       }
       if (changed) await loadAllData();
-      if (failedStore) setSyncState('offline');
-      else if (syncState !== 'offline') { lastSyncAt = new Date(); setSyncState('synced'); }
       await flushNow();
+      if (failedStore || syncState === 'offline') setSyncState('offline');
+      else { lastSyncAt = new Date(); setSyncState('synced'); }
     }
 
     async function manualSync() {
@@ -992,20 +1103,26 @@
       const labels = { questions: '题库', progress: '进度 / 错题本', meta: '课程结构', notes: '笔记本' };
       const rows = [];
       for (const store of Object.keys(CLOUD_TABLES)) {
+        // 统计口径：本地与云端都只数「有效数据」（不含删除墓碑），否则两边根本没法比。
+        // 另外 meta 里的 theme（深浅色偏好）故意不同步，比较时也排除掉。
         let local = 0, tombstones = 0;
         try {
           const raw = await idbGetAllRaw(store);
-          local = raw.filter(r => !r.deleted).length;
-          tombstones = raw.length - local;
+          tombstones = raw.filter(r => r.deleted).length;
+          local = raw.filter(r => !r.deleted && !(store === 'meta' && r.key === 'theme')).length;
         } catch (e) { /* 读本地失败按 0 计 */ }
 
-        let cloud = '—', note = '未启用', cls = 'text-slate-400';
+        let cloud = '—', cloudTombs = 0, note = '未启用', cls = 'text-slate-400';
         if (cloudReady) {
           // 每次真的去查一次云端：重跑建表 SQL 后能被重新认出来，不再吃内存里缓存的「缺表」结论
           try {
-            const res = await cloudClient.from(CLOUD_TABLES[store]).select('*', { count: 'exact', head: true });
-            if (res.error) throw res.error;
-            cloud = String(typeof res.count === 'number' ? res.count : 0);
+            const resActive = await cloudClient.from(CLOUD_TABLES[store]).select('*', { count: 'exact', head: true }).eq('deleted', false);
+            if (resActive.error) throw resActive.error;
+            cloud = String(typeof resActive.count === 'number' ? resActive.count : 0);
+            const resAll = await cloudClient.from(CLOUD_TABLES[store]).select('*', { count: 'exact', head: true });
+            if (typeof resAll.count === 'number' && typeof resActive.count === 'number') {
+              cloudTombs = Math.max(0, resAll.count - resActive.count);
+            }
             note = '正常'; cls = 'text-emerald-500';
             disabledStores.delete(store);
           } catch (e) {
@@ -1013,7 +1130,7 @@
             else { note = '读取失败'; cls = 'text-rose-500'; }
           }
         }
-        rows.push({ label: labels[store] || store, local, tombstones, cloud, note, cls });
+        rows.push({ label: labels[store] || store, local, tombstones, cloud, cloudTombs, note, cls });
       }
 
       const stateText = cloudReady
@@ -1036,14 +1153,15 @@
             <tbody>
               ${rows.map(r => `
                 <tr class="border-t border-slate-100 dark:border-slate-800">
-                  <td class="px-2.5 py-1.5 text-slate-600 dark:text-slate-300">${r.label}${r.tombstones ? `<span class="text-slate-400"> (墓碑 ${r.tombstones})</span>` : ''}</td>
-                  <td class="px-2 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">${r.local}</td>
-                  <td class="px-2 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">${r.cloud}</td>
+                  <td class="px-2.5 py-1.5 text-slate-600 dark:text-slate-300">${r.label}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">${r.local}${r.tombstones ? `<span class="text-slate-400"> (${r.tombstones}↓)</span>` : ''}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums ${r.cloud !== '—' && String(r.cloud) !== String(r.local) ? 'text-amber-500 font-medium' : 'text-slate-600 dark:text-slate-300'}">${r.cloud}${r.cloudTombs ? `<span class="text-slate-400"> (${r.cloudTombs}↓)</span>` : ''}</td>
                   <td class="px-2.5 py-1.5 text-right font-medium ${r.cls}">${r.note}</td>
                 </tr>`).join('')}
             </tbody>
           </table>
         </div>
+        <div class="mt-1.5 text-[10px] leading-relaxed text-slate-400">两边都只数「有效数据」；括号里的 N↓ 表示已删除、只留墓碑的记录数。课程结构不含本机深浅色偏好（按设计不同步）。</div>
         <div class="mt-2 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
           <div class="flex justify-between gap-2"><span>连接状态</span><span class="font-medium ${stateCls}">${stateText}</span></div>
           <div class="flex justify-between gap-2"><span>最后同步</span><span>${lastSyncAt ? lastSyncAt.toLocaleTimeString('zh-CN') : '—'}</span></div>
@@ -1055,7 +1173,7 @@
           <button onclick="runSyncDiagnostics()" class="px-3 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">重新检测</button>
           <button onclick="manualSync()" class="px-3 py-1.5 rounded-lg text-[11px] font-medium border border-indigo-200 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10">立即同步</button>
         </div>
-        ${rows.some(r => r.note === '云端缺表') ? '<div class="mt-2 text-[11px] text-amber-600 dark:text-amber-400 leading-relaxed">有表在云端不存在：到 Supabase → SQL Editor 重跑 supabase_setup.sql（4 处同步密钥要替换一致），再点「重新检测」。</div>' : ''}
+        ${rows.some(r => r.note === '云端缺表') ? '<div class="mt-2 text-[11px] text-amber-600 dark:text-amber-400 leading-relaxed">有表在云端不存在：到 Supabase → SQL Editor 重跑 supabase_setup.sql（脚本里所有同步密钥都要替换成与网页一致的那串），再点「重新检测」。</div>' : ''}
         ${rows.some(r => r.note === '读取失败') ? '<div class="mt-2 text-[11px] text-rose-600 dark:text-rose-400 leading-relaxed">读取失败通常是同步码与建表 SQL 里的密钥不一致（RLS 会拒绝），或网络不通。</div>' : ''}
       `;
       if (window.lucide) lucide.createIcons();

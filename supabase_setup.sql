@@ -12,7 +12,7 @@
 --
 --  2) 等 1~2 分钟项目初始化完成后，打开左侧「SQL Editor」，
 --     把本文件「第 2 部分」的 SQL 整段粘贴进去，点「Run」执行。
---     —— 执行前请先把脚本里 4 处 REPLACE_WITH_YOUR_SYNC_SECRET
+--     —— 执行前请先把脚本里所有 REPLACE_WITH_YOUR_SYNC_SECRET（共 8 处）
 --        换成你自己想的一串随机字符（例如 uq-3f9a1c7e-我的专属密钥）。
 --        这串字符要跟网页配置里的 syncKey 完全一致。
 --
@@ -44,8 +44,10 @@
 -- =====================================================================
 --  第 2 部分：表结构 + 行级安全（RLS）策略
 -- =====================================================================
---  提示：下方策略里出现的 'REPLACE_WITH_YOUR_SYNC_SECRET' 有两处，
---        请务必替换成你自己的随机密钥（与网页 syncKey 保持一致）。
+--  提示：下方策略里出现的 'REPLACE_WITH_YOUR_SYNC_SECRET' 共有 8 处
+--        （每张表 2 处：using + with check），请务必全部替换成你自己的
+--        随机密钥（与网页「云端同步」里填的同步码完全一致，不能留一处不改）。
+--        漏改任意一处 → 该表的读写会被 RLS 拒绝（报 42501），网页就一直显示「离线」。
 
 -- ---------- 表 1：题目 ----------
 create table if not exists public.uq_questions (
@@ -99,6 +101,28 @@ create table if not exists public.uq_notes (
   updated_at  timestamptz not null default now(),
   deleted     boolean not null default false
 );
+
+-- ---------- 旧表补列 ----------
+-- create table if not exists 不会给已经存在的表加新列。
+-- 笔记本若是早期建的，会缺 question_id / source / deleted，推送会失败，
+-- 网页却可能仍显示「正常、云端 0 条」。下面的语句可重复执行。
+alter table public.uq_questions add column if not exists updated_at timestamptz not null default now();
+alter table public.uq_questions add column if not exists deleted boolean not null default false;
+
+alter table public.uq_progress add column if not exists updated_at timestamptz not null default now();
+alter table public.uq_progress add column if not exists deleted boolean not null default false;
+
+alter table public.uq_meta add column if not exists updated_at timestamptz not null default now();
+alter table public.uq_meta add column if not exists deleted boolean not null default false;
+
+alter table public.uq_notes add column if not exists subject text;
+alter table public.uq_notes add column if not exists title text;
+alter table public.uq_notes add column if not exists content text;
+alter table public.uq_notes add column if not exists source text;
+alter table public.uq_notes add column if not exists question_id text;
+alter table public.uq_notes add column if not exists created_at timestamptz default now();
+alter table public.uq_notes add column if not exists updated_at timestamptz not null default now();
+alter table public.uq_notes add column if not exists deleted boolean not null default false;
 
 -- ---------- 开启行级安全 ----------
 alter table public.uq_questions enable row level security;
