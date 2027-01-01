@@ -1116,10 +1116,12 @@
         if (cloudReady) {
           // 每次真的去查一次云端：重跑建表 SQL 后能被重新认出来，不再吃内存里缓存的「缺表」结论
           try {
-            const resActive = await cloudClient.from(CLOUD_TABLES[store]).select('*', { count: 'exact', head: true }).eq('deleted', false);
+            // 注意：这里绝不能用 head:true —— supabase-js 对不存在的表发 HEAD 会返回 204/无错误，
+            // 结果「缺表」被误报成「正常」。用 GET + limit(1) 才能真正拿到 404(PGRST205)。
+            const resActive = await cloudClient.from(CLOUD_TABLES[store]).select('*', { count: 'exact' }).eq('deleted', false).limit(1);
             if (resActive.error) throw resActive.error;
             cloud = String(typeof resActive.count === 'number' ? resActive.count : 0);
-            const resAll = await cloudClient.from(CLOUD_TABLES[store]).select('*', { count: 'exact', head: true });
+            const resAll = await cloudClient.from(CLOUD_TABLES[store]).select('*', { count: 'exact' }).limit(1);
             if (typeof resAll.count === 'number' && typeof resActive.count === 'number') {
               cloudTombs = Math.max(0, resAll.count - resActive.count);
             }
