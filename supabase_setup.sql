@@ -1,9 +1,9 @@
 -- =====================================================================
---  UniQuiz Pro · Supabase 云端同步 · 一键建表脚本 (v1)
+--  UniQuiz Pro · Supabase 云端同步 · 一键建表脚本 (v2 · 多用户)
 -- =====================================================================
 --
---  用途：让 iPad 和电脑共用同一份题库 / 进度 / 错题 / 自定义课程章节。
---  模式：无需登录（单用户自用），所有设备共用一个「同步密钥」来保护数据。
+--  用途：每个人用自己的「同步码」作为一个独立空间，彼此的数据互相隔离。
+--  模式：无需登录；一个 Supabase 项目可以服务很多人，各自的同步码 = 各自的房间。
 --
 --  ---------- 操作步骤 ----------
 --
@@ -11,47 +11,46 @@
 --     （区域选离你近的，例如 Singapore；数据库密码随便设，本项目用不到）。
 --
 --  2) 等 1~2 分钟项目初始化完成后，打开左侧「SQL Editor」，
---     把本文件「第 2 部分」的 SQL 整段粘贴进去，点「Run」执行。
---     —— 执行前请先把脚本里所有 REPLACE_WITH_YOUR_SYNC_SECRET（共 8 处）
---        换成你自己想的一串随机字符（例如 uq-3f9a1c7e-我的专属密钥）。
---        这串字符要跟网页配置里的 syncKey 完全一致。
+--     把本文件「第 2 部分 + 第 3 部分」的 SQL 整段粘贴进去，点「Run」执行。
+--     —— 执行前请先把脚本里所有 REPLACE_WITH_YOUR_SYNC_SECRET（共 4 处，
+--        都在第 3 部分）换成你自己要用的同步码。
+--        若你是从旧版升级，请把它换回你原来的同步码，这样已有数据不会丢。
 --
 --  3) 左侧「Project Settings」→「API」，复制两个公开值备用：
 --        · Project URL          （形如 https://xxxx.supabase.co）
 --        · Project API keys → anon / publishable
 --
 --  4) 打开网页，点左下角那个显示「本地模式」的按钮（云端同步设置）：
---        · 同步码：填与上面 SQL 里一致的同步密钥（必填）
---        · 「高级设置」里可填 Project URL 与 anon Key
---          （默认已内置本项目的 URL/anon Key，通常无需改）
+--        · 同步码：填你想要的同步码（必填，相当于给自己的学习空间起个名字）
+--        · 「高级设置」里填 Project URL 与 anon Key（部署者统一填好后可隐藏）
 --     点「保存并同步」，按钮变为「已同步」即接通成功。
---     提示：同步码只保存在你本机，不会写进源码，因此推到公开仓库也安全。
 --
---  5) 部署给 iPad 用（推荐）：把 uniquiz_pro.html 传到 GitHub Pages /
---     Netlify / Vercel 等静态托管，iPad 用浏览器打开该网址即可。
---     之后在任意设备上的改动都会自动同步到云端，另一台打开时自动拉取。
+--  5) 想把网页分享给别人用：别人打开网页后，只需在「云端同步」里
+--     输入他们自己想的同步码，就会自动拥有一个独立空间（各自的题、进度、
+--     错题、笔记都互不可见）。不需要再建 Supabase 项目。
 --
 --  ---------- 安全说明（重要，请读） ----------
---  本方案是「无需登录」的自用模式：anon key 是公开信息（浏览器端可见），
---  真正的门槛是「同步密钥」，它只保存在各设备本地、不写进源码。
---  因此它更像「防止无关人员误访问」而不是真正的加密保护。
---  → 请务必：① 使用一个别人猜不到的同步密钥；② 不要把网页地址公开分享。
---  如果你以后想要真正的账号隔离与更高安全性，可以再加一层邮箱登录
---  （本项目已预留改造空间，届时告诉我即可）。
+--  本方案是「无需登录」模式：anon key 是公开信息（浏览器端可见），
+--  真正的门槛是「同步码」。谁的同步码相同，谁就看到同一份数据。
+--  → 请让每个人都用「别人猜不到」的同步码；同步码只存在各自设备本地，
+--    不写进源码，所以推到公开仓库也安全。
+--  → 如需更强的账号隔离，可再加一层邮箱登录（届时告诉我即可）。
 -- =====================================================================
 
 
 -- =====================================================================
 --  第 2 部分：表结构 + 行级安全（RLS）策略
 -- =====================================================================
---  提示：下方策略里出现的 'REPLACE_WITH_YOUR_SYNC_SECRET' 共有 8 处
---        （每张表 2 处：using + with check），请务必全部替换成你自己的
---        随机密钥（与网页「云端同步」里填的同步码完全一致，不能留一处不改）。
---        漏改任意一处 → 该表的读写会被 RLS 拒绝（报 42501），网页就一直显示「离线」。
+--  多用户设计要点：
+--    · 每张表都有一列 owner = 数据拥有者的同步码。
+--    · 主键改为 (owner, 原主键)：这样不同用户即使题目 id 相同也不会互相覆盖。
+--    · RLS 策略：只能读写 owner = 请求头 x-sync-key 的行。
+--      （网页通过 supabase-js 的 global.headers 自动带上 x-sync-key）
 
 -- ---------- 表 1：题目 ----------
 create table if not exists public.uq_questions (
-  id          text primary key,
+  owner       text not null,
+  id          text not null,
   subject     text,
   chapter     text,
   type        text,
@@ -63,12 +62,14 @@ create table if not exists public.uq_questions (
   hint        text,
   explanation text,
   updated_at  timestamptz not null default now(),
-  deleted     boolean not null default false
+  deleted     boolean not null default false,
+  primary key (owner, id)
 );
 
 -- ---------- 表 2：进度 / 错题本 ----------
 create table if not exists public.uq_progress (
-  id               text primary key,
+  owner            text not null,
+  id               text not null,
   attempts         int default 0,
   wrong_count      int default 0,
   last_wrong_at    timestamptz,
@@ -78,20 +79,24 @@ create table if not exists public.uq_progress (
   note             text default '',
   last_correct     boolean,
   updated_at       timestamptz not null default now(),
-  deleted          boolean not null default false
+  deleted          boolean not null default false,
+  primary key (owner, id)
 );
 
 -- ---------- 表 3：自定义结构（课程 / 章节 taxonomy） ----------
 create table if not exists public.uq_meta (
-  key        text primary key,
+  owner      text not null,
+  key        text not null,
   value      jsonb,
   updated_at timestamptz not null default now(),
-  deleted    boolean not null default false
+  deleted    boolean not null default false,
+  primary key (owner, key)
 );
 
 -- ---------- 表 4：笔记本（Markdown 笔记，按课程分类） ----------
 create table if not exists public.uq_notes (
-  id          text primary key,
+  owner       text not null,
+  id          text not null,
   subject     text,
   title       text,
   content     text,
@@ -99,22 +104,27 @@ create table if not exists public.uq_notes (
   question_id text,
   created_at  timestamptz default now(),
   updated_at  timestamptz not null default now(),
-  deleted     boolean not null default false
+  deleted     boolean not null default false,
+  primary key (owner, id)
 );
 
--- ---------- 旧表补列 ----------
+-- ---------- 旧表补列（含多用户新增的 owner 列） ----------
 -- create table if not exists 不会给已经存在的表加新列。
 -- 笔记本若是早期建的，会缺 question_id / source / deleted，推送会失败，
 -- 网页却可能仍显示「正常、云端 0 条」。下面的语句可重复执行。
+alter table public.uq_questions add column if not exists owner text;
 alter table public.uq_questions add column if not exists updated_at timestamptz not null default now();
 alter table public.uq_questions add column if not exists deleted boolean not null default false;
 
+alter table public.uq_progress add column if not exists owner text;
 alter table public.uq_progress add column if not exists updated_at timestamptz not null default now();
 alter table public.uq_progress add column if not exists deleted boolean not null default false;
 
+alter table public.uq_meta add column if not exists owner text;
 alter table public.uq_meta add column if not exists updated_at timestamptz not null default now();
 alter table public.uq_meta add column if not exists deleted boolean not null default false;
 
+alter table public.uq_notes add column if not exists owner text;
 alter table public.uq_notes add column if not exists subject text;
 alter table public.uq_notes add column if not exists title text;
 alter table public.uq_notes add column if not exists content text;
@@ -136,34 +146,67 @@ grant select, insert, update, delete on public.uq_progress  to anon;
 grant select, insert, update, delete on public.uq_meta      to anon;
 grant select, insert, update, delete on public.uq_notes     to anon;
 
--- ---------- 策略：请求头 x-sync-key 必须匹配才放行 ----------
+-- ---------- 策略：只能读写 owner = 请求头 x-sync-key 的行 ----------
 -- （网页会通过 supabase-js 的 global.headers 自动带上这个头）
 drop policy if exists "uq_questions_sync_guard" on public.uq_questions;
 create policy "uq_questions_sync_guard" on public.uq_questions
   for all to anon
-  using      ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' )
-  with check ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' );
+  using      ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') )
+  with check ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') );
 
 drop policy if exists "uq_progress_sync_guard" on public.uq_progress;
 create policy "uq_progress_sync_guard" on public.uq_progress
   for all to anon
-  using      ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' )
-  with check ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' );
+  using      ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') )
+  with check ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') );
 
 drop policy if exists "uq_meta_sync_guard" on public.uq_meta;
 create policy "uq_meta_sync_guard" on public.uq_meta
   for all to anon
-  using      ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' )
-  with check ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' );
+  using      ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') )
+  with check ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') );
 
 drop policy if exists "uq_notes_sync_guard" on public.uq_notes;
 create policy "uq_notes_sync_guard" on public.uq_notes
   for all to anon
-  using      ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' )
-  with check ( coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') = 'REPLACE_WITH_YOUR_SYNC_SECRET' );
+  using      ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') )
+  with check ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') );
+
 
 -- =====================================================================
---  完成。回到网页配置 CLOUD_CONFIG 填好 url / anonKey / syncKey 即可。
---  提示：脚本可重复执行（create table if not exists / drop policy if exists），
---        已建过旧版表的项目，重跑一次即可补上「笔记本」所需的 uq_notes 表。
+--  第 3 部分：把「旧版单用户表」升级为多用户结构（已是最新则无副作用）
+-- =====================================================================
+--  执行前请把下面的 REPLACE_WITH_YOUR_SYNC_SECRET（共 4 处）换成
+--  你原来的同步码 —— 这样你已有的题库 / 进度 / 笔记会归到你名下，不会丢。
+--  全新（空）项目执行本段不会产生任何影响。
+
+-- 3.1 先给老数据打上归属（owner 为空的行归到你名下）
+update public.uq_questions set owner = 'REPLACE_WITH_YOUR_SYNC_SECRET' where owner is null;
+update public.uq_progress  set owner = 'REPLACE_WITH_YOUR_SYNC_SECRET' where owner is null;
+update public.uq_meta      set owner = 'REPLACE_WITH_YOUR_SYNC_SECRET' where owner is null;
+update public.uq_notes     set owner = 'REPLACE_WITH_YOUR_SYNC_SECRET' where owner is null;
+
+-- 3.2 owner 不可为空
+alter table public.uq_questions alter column owner set not null;
+alter table public.uq_progress  alter column owner set not null;
+alter table public.uq_meta      alter column owner set not null;
+alter table public.uq_notes     alter column owner set not null;
+
+-- 3.3 主键升级为 (owner, 原主键)
+alter table public.uq_questions drop constraint if exists uq_questions_pkey;
+alter table public.uq_questions add  primary key (owner, id);
+alter table public.uq_progress  drop constraint if exists uq_progress_pkey;
+alter table public.uq_progress  add  primary key (owner, id);
+alter table public.uq_meta      drop constraint if exists uq_meta_pkey;
+alter table public.uq_meta      add  primary key (owner, key);
+alter table public.uq_notes     drop constraint if exists uq_notes_pkey;
+alter table public.uq_notes     add  primary key (owner, id);
+
+-- 让 PostgREST 立刻认识新结构（否则可能仍报 schema cache 错误）
+notify pgrst, 'reload schema';
+
+-- =====================================================================
+--  完成。回到网页「云端同步」里填好同步码（+ 首次填一次 Project URL / anon Key）即可。
+--  提示：脚本可重复执行（create table if not exists / add column if not exists /
+--        drop policy if exists），已建过旧版表的项目重跑一次即可升级为多用户版。
 -- =====================================================================

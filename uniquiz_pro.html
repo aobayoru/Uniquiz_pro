@@ -500,16 +500,16 @@
         </button>
       </div>
       <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-        在每台设备输入相同的「同步码」，即可让电脑与 iPad 共享同一份题库、进度与错题本。
+        给你的学习空间起一个<b>好记、别人猜不到</b>的名字（同步码）。在任何设备输入同一个名字，就能找回你的题库、进度与错题本；名字不同，数据互相独立。
       </p>
       <div class="space-y-3">
         <label class="block">
-          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">同步码</span>
-          <input id="sync-code-input" type="text" autocomplete="off" spellcheck="false" placeholder="输入你的同步码，例如 my-study-2026"
+          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">同步码（你的学习空间名字）</span>
+          <input id="sync-code-input" type="text" autocomplete="off" spellcheck="false" placeholder="例如 xiaoming-2026-x7f3"
             class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
         </label>
         <details class="text-xs">
-          <summary class="cursor-pointer text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 select-none">高级设置（项目地址 / 匿名 Key）</summary>
+          <summary class="cursor-pointer text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 select-none">高级设置（项目地址 / 匿名 Key，一般不用改）</summary>
           <div class="mt-3 space-y-3">
             <label class="block">
               <span class="text-xs font-medium text-slate-600 dark:text-slate-300">项目 URL</span>
@@ -538,7 +538,7 @@
         <button onclick="clearSyncSettings()" class="px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">清除配置</button>
         <div class="flex gap-2">
           <button onclick="closeModal('sync-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">取消</button>
-          <button onclick="saveSyncSettings()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">保存并同步</button>
+          <button onclick="saveSyncSettings()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">保存并开始同步</button>
         </div>
       </div>
     </div>
@@ -797,6 +797,7 @@
         const col = map[f] || f;
         row[col] = rec[f] === undefined ? null : rec[f];
       });
+      row.owner = activeCloud.syncKey; // 多用户：标记这条数据属于哪个同步码（空间）
       row.updated_at = rec.updated_at || new Date().toISOString();
       row.deleted = !!rec.deleted;
       return row;
@@ -868,7 +869,9 @@
       const chunkSize = 80;
       for (let i = 0; i < items.length; i += chunkSize) {
         const chunk = items.slice(i, i + chunkSize);
-        const { error } = await cloudClient.from(CLOUD_TABLES[store]).upsert(chunk.map(item => item.row), { onConflict: keyPathOf(store) });
+        // 多用户：冲突键带上 owner，保证不同同步码（空间）下同 id 的行互不覆盖
+        const onConflict = 'owner,' + keyPathOf(store);
+        const { error } = await cloudClient.from(CLOUD_TABLES[store]).upsert(chunk.map(item => item.row), { onConflict });
         if (error) return error;
       }
       return null;
@@ -1045,7 +1048,7 @@
       if (st) {
         st.textContent = cloudReady
           ? '当前状态：已连接云端，会自动双向同步'
-          : '当前状态：本地模式（尚未输入同步码）';
+          : '当前状态：本地模式（数据只存在本机；输入同一个同步码，即可在多设备间找回）';
       }
       openModal('sync-modal');
       if (syncDiagOpen) runSyncDiagnostics();
@@ -3643,6 +3646,16 @@
       await loadAllData();
       await flushNow();
       navigate('dashboard');
+
+      // 首次使用引导：还没设置同步码时，主动弹出「云端同步」，让用户给自己的学习空间起个名字
+      if (!isCloudConfigured()) {
+        let prompted = false;
+        try { prompted = localStorage.getItem('uq_sync_prompted') === '1'; } catch (e) { /* 忽略 */ }
+        if (!prompted) {
+          try { localStorage.setItem('uq_sync_prompted', '1'); } catch (e) { /* 忽略 */ }
+          setTimeout(() => openSyncSettings(), 600);
+        }
+      }
     });
   </script>
 </body>
