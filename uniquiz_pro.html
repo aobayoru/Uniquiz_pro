@@ -122,6 +122,176 @@
     /* ============ Reveal (解析 / 提示 等内容的柔和浮现) ============ */
     @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
     .anim-rise { animation: riseIn 0.42s var(--ease-out) both; }
+    @keyframes fadeSoft { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .anim-fade { animation: fadeSoft 0.3s var(--ease-out) both; }
+    @keyframes fadeSoftFast { from { opacity: 0; } to { opacity: 1; } }
+    .anim-fade-fast { animation: fadeSoftFast 0.2s var(--ease-out) both; }
+
+    /* ============ 统一的勾选框 / 单选框（浅色 + 深色自适应） ============ */
+    input[type="checkbox"], input[type="radio"] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: none;
+      margin: 0;
+      width: 1.0625rem;
+      height: 1.0625rem;
+      border: 1.5px solid rgb(203 213 225);
+      border-radius: 0.375rem;
+      background-color: #ffffff;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-size: 0.72rem;
+      cursor: pointer;
+      position: relative;
+      transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out),
+                  box-shadow 0.18s var(--ease-out), transform 0.14s var(--ease-spring), opacity 0.18s var(--ease-out);
+    }
+    html.dark input[type="checkbox"], html.dark input[type="radio"] {
+      border-color: rgb(71 85 105);
+      background-color: rgb(15 23 42);
+    }
+    input[type="checkbox"]:hover, input[type="radio"]:hover { border-color: rgb(129 140 248); }
+    input[type="checkbox"]:active, input[type="radio"]:active { transform: scale(0.9); }
+    input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.45; cursor: not-allowed; }
+    input[type="checkbox"]:checked, input[type="radio"]:checked {
+      background-color: rgb(79 70 229);
+      border-color: rgb(79 70 229);
+    }
+    html.dark input[type="checkbox"]:checked, html.dark input[type="radio"]:checked {
+      background-color: rgb(99 102 241);
+      border-color: rgb(99 102 241);
+    }
+    input[type="checkbox"]:checked {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+      box-shadow: 0 2px 8px -3px rgba(79, 70, 229, 0.6);
+    }
+    input[type="radio"] { border-radius: 9999px; }
+    input[type="radio"]::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 9999px;
+      background: #ffffff;
+      transform: translate(-50%, -50%) scale(0);
+      transition: transform 0.18s var(--ease-spring);
+    }
+    input[type="radio"]:checked::after { transform: translate(-50%, -50%) scale(1); }
+    input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.32);
+    }
+
+    /* ============ 筛选 chip / 分段 tab ============ */
+    .chip {
+      transition: transform 0.18s var(--ease-spring), border-color 0.2s var(--ease-out),
+                  background-color 0.2s var(--ease-out), color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+    }
+    html .chip:hover { border-color: rgb(165 180 252); }
+    .chip:active { transform: scale(0.97); }
+    html .chip-active {
+      border-color: rgb(129 140 248);
+      background-color: rgba(99, 102, 241, 0.10);
+      color: rgb(67 56 202);
+      box-shadow: 0 1px 2px -1px rgba(79, 70, 229, 0.35);
+    }
+    html.dark .chip-active {
+      border-color: rgb(99 102 241);
+      background-color: rgba(99, 102, 241, 0.18);
+      color: rgb(165 180 252);
+      box-shadow: none;
+    }
+    .tab {
+      position: relative;
+      z-index: 1;
+      transition: color 0.25s var(--ease-out);
+    }
+    .tab:active { transform: scale(0.97); }
+    html .tab-active { color: rgb(79 70 229); }
+    html.dark .tab-active { color: rgb(129 140 248); }
+    /* 分段 tab 的滑动高亮块 */
+    .tab-pill {
+      position: absolute;
+      top: 0.25rem;
+      bottom: 0.25rem;
+      left: 0;
+      border-radius: 0.5rem;
+      background-color: #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+      transition: transform 0.35s var(--ease-spring), width 0.35s var(--ease-spring);
+      will-change: transform, width;
+      pointer-events: none;
+    }
+    html.dark .tab-pill { background-color: rgb(30 41 59); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+
+    /* ============ 统一下拉框（select） ============ */
+    select {
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.7rem center;
+      background-size: 0.9rem;
+      padding-right: 2.1rem !important;
+      cursor: pointer;
+      color-scheme: light;
+      transition: border-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out),
+                  background-color 0.2s var(--ease-out);
+    }
+    html.dark select { color-scheme: dark; }
+    select:hover { border-color: rgb(165 180 252); }
+    select:focus-visible { outline: none; border-color: rgb(129 140 248); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28); }
+    select option { background-color: #ffffff; color: rgb(15 23 42); }
+    html.dark select option { background-color: rgb(15 23 42); color: rgb(226 232 240); }
+
+    /* 渐进增强：支持 appearance: base-select 的浏览器可完全自绘下拉面板 */
+    @supports (appearance: base-select) {
+      select, select::picker(select) { appearance: base-select; }
+      select { background-image: none; padding-right: 0.85rem !important; }
+      select::picker-icon {
+        color: rgb(148 163 184);
+        margin-left: 0.45rem;
+        transition: transform 0.22s var(--ease-out);
+      }
+      select:open::picker-icon { transform: rotate(180deg); }
+      ::picker(select) {
+        border: 1px solid rgb(226 232 240);
+        border-radius: 0.9rem;
+        background-color: #ffffff;
+        box-shadow: 0 20px 45px -22px rgba(15, 23, 42, 0.4);
+        padding: 0.3rem;
+        margin-top: 0.4rem;
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+        transform-origin: top center;
+        transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out),
+                    display 0.2s allow-discrete, overlay 0.2s allow-discrete;
+      }
+      :open::picker(select) { opacity: 1; transform: none; }
+      @starting-style { :open::picker(select) { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+      option {
+        border-radius: 0.6rem;
+        padding: 0.5rem 0.7rem;
+        transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out);
+      }
+      option:hover, option:focus-visible { background-color: rgba(99, 102, 241, 0.12); }
+      option:checked {
+        background-color: rgba(99, 102, 241, 0.16);
+        color: rgb(67 56 202);
+        font-weight: 600;
+      }
+      html.dark ::picker(select) {
+        border-color: rgb(51 65 85);
+        background-color: rgb(15 23 42);
+        box-shadow: 0 20px 45px -22px rgba(0, 0, 0, 0.75);
+      }
+      html.dark option { background-color: transparent; color: rgb(226 232 240); }
+      html.dark option:hover, html.dark option:focus-visible { background-color: rgba(99, 102, 241, 0.22); }
+      html.dark option:checked { background-color: rgba(99, 102, 241, 0.3); color: rgb(165 180 252); }
+    }
 
     /* ============ Rich content ============ */
     .prose-content pre {
@@ -699,6 +869,7 @@
     function openDB(version) {
       return new Promise((resolve, reject) => {
         const req = version ? indexedDB.open(DB_NAME, version) : indexedDB.open(DB_NAME);
+        let blocked = false;
         req.onupgradeneeded = (e) => {
           const database = e.target.result;
           if (!database.objectStoreNames.contains('questions')) {
@@ -726,8 +897,15 @@
             mStore.createIndex('date', 'date', { unique: false });
           }
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+          if (blocked) { req.result.close(); return; }
+          resolve(req.result);
+        };
         req.onerror = () => reject(req.error);
+        req.onblocked = () => {
+          blocked = true;
+          reject(new Error('本地数据库正被其它标签页占用（旧版本未关闭），请关闭本站的其它标签页后刷新重试'));
+        };
       });
     }
 
@@ -3368,36 +3546,67 @@
 
     function renderCollect() {
       const main = document.getElementById('main-content');
-      const tab = state.mistakesTab || 'smart';
-      const tabBtn = (id, label) => `
-        <button onclick="switchMistakeTab('${id}')" class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${tab === id
-          ? 'bg-white dark:bg-slate-900 shadow-sm text-indigo-600 dark:text-indigo-400'
-          : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}">${label}</button>`;
-
       main.innerHTML = `
         <div class="max-w-4xl mx-auto space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/60 rounded-xl">
-              ${tabBtn('smart', `智能错题本 (${smartWrongItems().length})`)}
-              ${tabBtn('imported', `导入错题本 (${state.mistakes.length})`)}
+            <div id="collect-tabs" class="relative flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/60 rounded-xl">
+              <span id="collect-tab-pill" class="tab-pill"></span>
+              <button data-tab="smart" onclick="switchMistakeTab('smart')" class="tab px-4 py-1.5 rounded-lg text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">智能错题本</button>
+              <button data-tab="imported" onclick="switchMistakeTab('imported')" class="tab px-4 py-1.5 rounded-lg text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">导入错题本</button>
             </div>
             <div class="text-[11px] text-slate-400">智能 = 做题自动收录；导入 = 外部 .json 文件</div>
           </div>
           <div id="collect-body"></div>
         </div>
       `;
-      renderCollectBody();
-      if (window.lucide) lucide.createIcons();
+      updateCollectTabs();
+      renderCollectBody(true);
+    }
+
+    // 只更新 tab 高亮与计数，避免整块重建带来的闪烁
+    function updateCollectTabs() {
+      const box = document.getElementById('collect-tabs');
+      if (!box) return;
+      const tab = state.mistakesTab || 'smart';
+      box.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.classList.toggle('tab-active', btn.dataset.tab === tab);
+        btn.textContent = btn.dataset.tab === 'smart'
+          ? `智能错题本 (${smartWrongItems().length})`
+          : `导入错题本 (${state.mistakes.length})`;
+      });
+      // 让高亮块平滑滑到当前 tab
+      const activeBtn = box.querySelector(`[data-tab="${tab}"]`);
+      const pill = document.getElementById('collect-tab-pill');
+      if (pill && activeBtn && activeBtn.offsetWidth) {
+        const first = !pill.style.width; // 首次放置不加过渡，避免挂载时滑入
+        if (first) pill.style.transition = 'none';
+        pill.style.width = activeBtn.offsetWidth + 'px';
+        pill.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+        if (first) requestAnimationFrame(() => { pill.style.transition = ''; });
+      }
     }
 
     function switchMistakeTab(tab) {
+      if ((state.mistakesTab || 'smart') === tab) return;
       state.mistakesTab = tab;
-      renderCollect();
+      updateCollectTabs();
+      renderCollectBody(true);
     }
 
-    function renderCollectBody() {
+    function renderCollectBody(animate) {
       if ((state.mistakesTab || 'smart') === 'imported') renderImportedWrongBook();
       else renderSmartWrongBook();
+      updateCollectTabs();
+      if (animate) replayAnim(document.getElementById('collect-body'));
+    }
+
+    // 重放一次性入场动画
+    function replayAnim(el, cls) {
+      if (!el) return;
+      const className = cls || 'anim-fade';
+      el.classList.remove(className);
+      void el.offsetWidth;
+      el.classList.add(className);
     }
 
     // ---- 智能错题本（做题自动收录） ----
@@ -3563,6 +3772,7 @@
       await saveProgress(p);
       showToast(p.mastered ? '已移出错题本' : '已移回待攻克', 'success');
       renderSmartWrongBook();
+      updateCollectTabs();
     }
 
     async function toggleMistakeMastered(id) {
@@ -3643,13 +3853,9 @@
       if (!Array.isArray(f.subjects)) f.subjects = [...subjects];
       f.subjects = f.subjects.filter(s => subjects.includes(s));
 
-      const items = practiceCandidates();
-      const { from, to } = practiceDateRange();
-      const presets = [['all', '全部'], ['today', '今天'], ['7d', '近7天'], ['30d', '近30天'], ['custom', '自定义']];
-
       document.getElementById('header-actions').innerHTML = `
         <button onclick="startPractice()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs lg:text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow-sm">
-          <i data-lucide="play" class="w-4 h-4"></i> 开始刷错题 (${items.length})
+          <i data-lucide="play" class="w-4 h-4"></i> 开始刷错题 (<span id="practice-start-count">0</span>)
         </button>`;
 
       main.innerHTML = `
@@ -3658,12 +3864,12 @@
             <div>
               <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">来源</div>
               <div class="flex flex-wrap gap-2">
-                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${f.smart ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-500'}">
-                  <input type="checkbox" ${f.smart ? 'checked' : ''} onchange="togglePracticeSource('smart')" class="rounded text-indigo-600" />
+                <label id="psrc-smart" class="chip inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer ${f.smart ? 'chip-active' : ''}">
+                  <input type="checkbox" ${f.smart ? 'checked' : ''} onchange="togglePracticeSource('smart')" />
                   <span>来自智能错题本 (${smartWrongItems().length})</span>
                 </label>
-                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${f.imported ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-500'}">
-                  <input type="checkbox" ${f.imported ? 'checked' : ''} onchange="togglePracticeSource('imported')" class="rounded text-indigo-600" />
+                <label id="psrc-imported" class="chip inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer ${f.imported ? 'chip-active' : ''}">
+                  <input type="checkbox" ${f.imported ? 'checked' : ''} onchange="togglePracticeSource('imported')" />
                   <span>来自导入错题本 (${importedWrongItems().length})</span>
                 </label>
               </div>
@@ -3677,12 +3883,12 @@
                   <button onclick="selectAllPracticeSubjects(false)" class="text-slate-400 hover:underline">全不选</button>
                 </div>
               </div>
-              <div class="flex flex-wrap gap-2">
+              <div id="practice-subjects" class="flex flex-wrap gap-2">
                 ${subjects.length === 0
                   ? '<span class="text-xs text-slate-400">暂无科目</span>'
                   : subjects.map((s, i) => `
-                    <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${f.subjects.includes(s) ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-500'}">
-                      <input type="checkbox" ${f.subjects.includes(s) ? 'checked' : ''} onchange="togglePracticeSubjectIdx(${i})" class="rounded text-indigo-600" />
+                    <label data-subject-index="${i}" class="chip inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer ${f.subjects.includes(s) ? 'chip-active' : ''}">
+                      <input type="checkbox" ${f.subjects.includes(s) ? 'checked' : ''} onchange="togglePracticeSubjectIdx(${i})" />
                       <span>${escapeHtml(s)}</span>
                     </label>`).join('')}
               </div>
@@ -3690,31 +3896,64 @@
 
             <div>
               <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">日期</div>
-              <div class="flex flex-wrap items-center gap-2">
-                ${presets.map(([v, label]) => `<button onclick="setPracticeDatePreset('${v}')" class="px-3 py-1.5 rounded-lg text-xs font-medium border ${f.datePreset === v ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'}">${label}</button>`).join('')}
-                ${f.datePreset === 'custom' ? `
-                  <div class="flex items-center gap-2 ml-1">
-                    <input type="date" value="${escapeAttr(f.dateFrom || '')}" onchange="setPracticeRange('from', this.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs" />
-                    <span class="text-xs text-slate-400">至</span>
-                    <input type="date" value="${escapeAttr(f.dateTo || '')}" onchange="setPracticeRange('to', this.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs" />
-                  </div>` : ''}
-              </div>
-              ${f.datePreset !== 'all' ? `<div class="text-[11px] text-slate-400 mt-2">日期区间：${from || '不限'} ~ ${to || '不限'}（智能错题按最近一次做错时间，导入错题按错题日期）</div>` : ''}
+              <div id="practice-dates" class="flex flex-wrap items-center gap-2"></div>
+              <div id="practice-date-hint" class="text-[11px] text-slate-400 mt-2 hidden"></div>
             </div>
           </div>
 
-          <div class="text-xs text-slate-400">共匹配 ${items.length} 道错题</div>
-
-          <div class="space-y-3">
-            ${items.length === 0
-              ? `<div class="text-center py-14 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-400">当前筛选下没有错题</div>`
-              : items.slice(0, 200).map(practiceRowHtml).join('')}
-          </div>
-          ${items.length > 200 ? `<div class="text-[11px] text-slate-400 text-center">仅显示前 200 条，共 ${items.length} 条</div>` : ''}
+          <div id="practice-count" class="text-xs text-slate-400"></div>
+          <div id="practice-list" class="space-y-3"></div>
         </div>
       `;
-      enhanceRenderedContent(main);
+
+      renderPracticeDates();
+      refreshPracticeList(true);
       if (window.lucide) lucide.createIcons();
+    }
+
+    // 日期筛选区：快捷按钮 + 自定义起止
+    function renderPracticeDates() {
+      const f = state.practiceFilter;
+      const box = document.getElementById('practice-dates');
+      if (!box) return;
+      const presets = [['all', '全部'], ['today', '今天'], ['7d', '近7天'], ['30d', '近30天'], ['custom', '自定义']];
+      box.innerHTML = presets.map(([v, label]) => `
+        <button data-preset="${v}" onclick="setPracticeDatePreset('${v}')" class="chip px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-500 ${f.datePreset === v ? 'chip-active' : ''}">${label}</button>`).join('')
+        + (f.datePreset === 'custom' ? `
+          <div data-range="1" class="flex items-center gap-2 ml-1 anim-fade">
+            <input type="date" value="${escapeAttr(f.dateFrom || '')}" onchange="setPracticeRange('from', this.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs" />
+            <span class="text-xs text-slate-400">至</span>
+            <input type="date" value="${escapeAttr(f.dateTo || '')}" onchange="setPracticeRange('to', this.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs" />
+          </div>` : '');
+      renderPracticeDateHint();
+    }
+
+    function renderPracticeDateHint() {
+      const hint = document.getElementById('practice-date-hint');
+      if (!hint) return;
+      if (state.practiceFilter.datePreset === 'all') { hint.classList.add('hidden'); hint.textContent = ''; return; }
+      const { from, to } = practiceDateRange();
+      hint.classList.remove('hidden');
+      hint.textContent = `日期区间：${from || '不限'} ~ ${to || '不限'}（智能错题按最近一次做错时间，导入错题按错题日期）`;
+    }
+
+    // 只刷新计数与列表，不重建整个筛选面板
+    function refreshPracticeList(animate) {
+      const items = practiceCandidates();
+      const countEl = document.getElementById('practice-count');
+      if (countEl) countEl.textContent = `共匹配 ${items.length} 道错题`;
+      const startCount = document.getElementById('practice-start-count');
+      if (startCount) startCount.textContent = items.length;
+      const list = document.getElementById('practice-list');
+      if (list) {
+        const shown = items.slice(0, 200);
+        list.innerHTML = shown.length === 0
+          ? `<div class="text-center py-14 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-400">当前筛选下没有错题</div>`
+          : shown.map(practiceRowHtml).join('')
+            + (items.length > 200 ? `<div class="text-[11px] text-slate-400 text-center">仅显示前 200 条，共 ${items.length} 条</div>` : '');
+        enhanceRenderedContent(list);
+        if (animate) replayAnim(list, 'anim-fade-fast');
+      }
     }
 
     function practiceRowHtml(it) {
@@ -3734,8 +3973,11 @@
     }
 
     function togglePracticeSource(key) {
-      state.practiceFilter[key] = !state.practiceFilter[key];
-      renderPractice();
+      const f = state.practiceFilter;
+      f[key] = !f[key];
+      const el = document.getElementById(`psrc-${key}`);
+      if (el) el.classList.toggle('chip-active', f[key]);
+      refreshPracticeList(true);
     }
 
     function togglePracticeSubjectIdx(i) {
@@ -3746,23 +3988,51 @@
       if (!Array.isArray(f.subjects)) f.subjects = [...subjects];
       const idx = f.subjects.indexOf(s);
       if (idx >= 0) f.subjects.splice(idx, 1); else f.subjects.push(s);
-      renderPractice();
+      const el = document.querySelector(`#practice-subjects [data-subject-index="${i}"]`);
+      if (el) el.classList.toggle('chip-active', f.subjects.includes(s));
+      refreshPracticeList(true);
     }
 
     function selectAllPracticeSubjects(all) {
-      state.practiceFilter.subjects = all ? allWrongSubjects() : [];
-      renderPractice();
+      const subjects = allWrongSubjects();
+      state.practiceFilter.subjects = all ? [...subjects] : [];
+      document.querySelectorAll('#practice-subjects [data-subject-index]').forEach(el => {
+        el.classList.toggle('chip-active', all);
+        const cb = el.querySelector('input[type="checkbox"]');
+        if (cb) cb.checked = all;
+      });
+      refreshPracticeList(true);
     }
 
     function setPracticeDatePreset(p) {
-      state.practiceFilter.datePreset = p;
-      renderPractice();
+      const f = state.practiceFilter;
+      f.datePreset = p;
+      const box = document.getElementById('practice-dates');
+      if (box) {
+        box.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('chip-active', b.dataset.preset === p));
+        let range = box.querySelector('[data-range]');
+        if (p === 'custom' && !range) {
+          range = document.createElement('div');
+          range.dataset.range = '1';
+          range.className = 'flex items-center gap-2 ml-1 anim-fade';
+          range.innerHTML = `
+            <input type="date" value="${escapeAttr(f.dateFrom || '')}" onchange="setPracticeRange('from', this.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs" />
+            <span class="text-xs text-slate-400">至</span>
+            <input type="date" value="${escapeAttr(f.dateTo || '')}" onchange="setPracticeRange('to', this.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs" />`;
+          box.appendChild(range);
+        } else if (p !== 'custom' && range) {
+          range.remove();
+        }
+      }
+      renderPracticeDateHint();
+      refreshPracticeList(true);
     }
 
     function setPracticeRange(which, val) {
       if (which === 'from') state.practiceFilter.dateFrom = val;
       else state.practiceFilter.dateTo = val;
-      renderPractice();
+      renderPracticeDateHint();
+      refreshPracticeList(true);
     }
 
     function startPractice() {
@@ -4590,17 +4860,27 @@
     // 8. Initialization
     // =========================================================
     window.addEventListener('DOMContentLoaded', async () => {
-      await initDB();
+      try {
+        await initDB();
 
-      // Load saved theme
-      const metas = await idbGetAll('meta');
-      const savedTheme = metas.find(m => m.key === 'theme')?.value || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      await applyTheme(savedTheme);
+        // Load saved theme
+        const metas = await idbGetAll('meta');
+        const savedTheme = metas.find(m => m.key === 'theme')?.value || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        await applyTheme(savedTheme);
 
-      renderSyncStatus();
+        renderSyncStatus();
 
-      // 同步码门禁：没有同步码就停在登录页；有（或来自 ?sync=xxx）则自动进入学习空间
-      await bootGate();
+        // 同步码门禁：没有同步码就停在登录页；有（或来自 ?sync=xxx）则自动进入学习空间
+        await bootGate();
+      } catch (err) {
+        // 兜底：初始化异常时也要显示界面，避免整页白屏
+        console.error('[UniQuiz] 启动失败', err);
+        try { showGate(); } catch (_) { /* ignore */ }
+        const st = document.getElementById('gate-status');
+        const msg = '初始化失败：' + (err && err.message ? err.message : String(err));
+        if (st) { st.classList.remove('hidden'); st.classList.add('text-rose-600'); st.textContent = msg; }
+        else alert('UniQuiz 启动失败：' + msg);
+      }
     });
   </script>
 </body>
