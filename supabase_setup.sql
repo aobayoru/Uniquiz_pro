@@ -51,6 +51,7 @@
 --    · 主键改为 (owner, 原主键)：这样不同用户即使题目 id 相同也不会互相覆盖。
 --    · RLS 策略：只能读写 owner = 请求头 x-sync-key 的行。
 --      （网页通过 supabase-js 的 global.headers 自动带上 x-sync-key）
+--    · 共 5 张表：题库 / 进度 / 课程结构 / 笔记本 / 导入错题（uq_mistakes）。
 
 -- ---------- 表 1：题目 ----------
 create table if not exists public.uq_questions (
@@ -113,6 +114,33 @@ create table if not exists public.uq_notes (
   primary key (owner, id)
 );
 
+-- ---------- 表 5：导入错题（从外部 .json 导入的错题，独立于做题自动收录的智能错题本） ----------
+create table if not exists public.uq_mistakes (
+  owner            text not null,
+  id               text not null,
+  date             text,
+  subject          text,
+  chapter          text,
+  type             text,
+  difficulty       int,
+  tags             jsonb default '[]'::jsonb,
+  question         text,
+  options          jsonb default '[]'::jsonb,
+  answer           jsonb,
+  hint             text,
+  explanation      text,
+  note             text,
+  attempts         int default 0,
+  wrong_count      int default 0,
+  last_wrong_at    timestamptz,
+  last_user_answer jsonb,
+  last_correct     boolean,
+  mastered         boolean default false,
+  updated_at       timestamptz not null default now(),
+  deleted          boolean not null default false,
+  primary key (owner, id)
+);
+
 -- ---------- 旧表补列（含多用户新增的 owner 列） ----------
 -- create table if not exists 不会给已经存在的表加新列。
 -- 笔记本若是早期建的，会缺 question_id / source / deleted，推送会失败，
@@ -144,12 +172,14 @@ alter table public.uq_questions enable row level security;
 alter table public.uq_progress  enable row level security;
 alter table public.uq_meta      enable row level security;
 alter table public.uq_notes     enable row level security;
+alter table public.uq_mistakes  enable row level security;
 
 -- ---------- 授权（Supabase 默认通常已授权，这里显式补一份以防万一） ----------
 grant select, insert, update, delete on public.uq_questions to anon;
 grant select, insert, update, delete on public.uq_progress  to anon;
 grant select, insert, update, delete on public.uq_meta      to anon;
 grant select, insert, update, delete on public.uq_notes     to anon;
+grant select, insert, update, delete on public.uq_mistakes  to anon;
 
 -- ---------- 策略：只能读写 owner = 请求头 x-sync-key 的行 ----------
 -- （网页会通过 supabase-js 的 global.headers 自动带上这个头）
@@ -173,6 +203,12 @@ create policy "uq_meta_sync_guard" on public.uq_meta
 
 drop policy if exists "uq_notes_sync_guard" on public.uq_notes;
 create policy "uq_notes_sync_guard" on public.uq_notes
+  for all to anon
+  using      ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') )
+  with check ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') );
+
+drop policy if exists "uq_mistakes_sync_guard" on public.uq_mistakes;
+create policy "uq_mistakes_sync_guard" on public.uq_mistakes
   for all to anon
   using      ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') )
   with check ( owner = coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-sync-key', '') );
@@ -217,6 +253,7 @@ update public.uq_questions set owner = encode(extensions.digest(owner, 'sha256')
 update public.uq_progress  set owner = encode(extensions.digest(owner, 'sha256'), 'hex') where owner !~ '^[0-9a-f]{64}$';
 update public.uq_meta      set owner = encode(extensions.digest(owner, 'sha256'), 'hex') where owner !~ '^[0-9a-f]{64}$';
 update public.uq_notes     set owner = encode(extensions.digest(owner, 'sha256'), 'hex') where owner !~ '^[0-9a-f]{64}$';
+update public.uq_mistakes  set owner = encode(extensions.digest(owner, 'sha256'), 'hex') where owner !~ '^[0-9a-f]{64}$';
 
 -- 让 PostgREST 立刻认识新结构（否则可能仍报 schema cache 错误）
 notify pgrst, 'reload schema';

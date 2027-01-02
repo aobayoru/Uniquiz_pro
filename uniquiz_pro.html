@@ -205,13 +205,21 @@
           <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
           <span>总览仪表盘</span>
         </button>
-        <button data-nav="wrongbook" onclick="navigate('wrongbook')" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+
+        <div class="pt-4 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">错题本</div>
+        <button data-nav="collect" onclick="navigate('collect')" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
           <div class="flex items-center gap-3">
             <i data-lucide="book-x" class="w-4 h-4"></i>
-            <span>智能错题本</span>
+            <span>收集错题</span>
           </div>
           <span id="nav-wrong-badge" class="hidden px-2 py-0.5 text-xs font-semibold rounded-full bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">0</span>
         </button>
+        <button data-nav="practice" onclick="navigate('practice')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <i data-lucide="repeat-2" class="w-4 h-4"></i>
+          <span>刷错题</span>
+        </button>
+
+        <div class="pt-4 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">学习内容</div>
         <button data-nav="bank" onclick="navigate('bank')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
           <i data-lucide="database" class="w-4 h-4"></i>
           <span>题库与收藏夹</span>
@@ -357,6 +365,47 @@
       <div class="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 bg-slate-50/50 dark:bg-slate-900/50">
         <button onclick="closeModal('import-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800">取消</button>
         <button onclick="processJsonImport()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">校验并导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Mistakes JSON Modal（导入错题本） -->
+  <div id="mistake-import-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl backdrop-saturate-150 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-semibold flex items-center gap-2"><i data-lucide="notebook-pen" class="w-5 h-5 text-indigo-500"></i> 导入错题本</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">选择外部 .json 文件或直接粘贴，每条错题应包含日期与科目</p>
+        </div>
+        <button onclick="closeModal('mistake-import-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-4">
+        <label class="flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer hover:border-indigo-500 dark:hover:border-indigo-400 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/5 transition-colors">
+          <i data-lucide="upload-cloud" class="w-8 h-8 text-indigo-500 mb-2"></i>
+          <span class="text-sm font-medium">点击选择或拖拽 .json 文件到此处</span>
+          <span class="text-xs text-slate-400 mt-1">自动剥离 Markdown 代码块外壳</span>
+          <input type="file" accept=".json,.txt" class="hidden" onchange="handleMistakeFileSelect(event)" />
+        </label>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">或直接粘贴 JSON 文本：</label>
+          <textarea id="mistake-json-input" rows="8" placeholder='{"schemaVersion": "1.0", "mistakes": [{"id":"m-001","date":"2026-01-02","subject":"高等数学","question":"...","options":[...],"answer":"A"}]}' class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 space-y-1">
+          <div class="font-semibold text-slate-700 dark:text-slate-200">导入字段说明</div>
+          <div>· <span class="font-mono">date</span>（YYYY-MM-DD，缺省取今天）、<span class="font-mono">subject</span>（科目，缺省「未分类」）用于「刷错题」的分类筛选。</div>
+          <div>· 支持 <span class="font-mono">mistakes</span> 或 <span class="font-mono">questions</span> 数组；每条含题干即可，选项/答案/解析可选。</div>
+          <div>· 导入后可在「刷错题 · 导入」中作答，掌握状态与智能错题本互相独立。</div>
+        </div>
+
+        <div id="mistake-import-error" class="hidden p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs whitespace-pre-wrap"></div>
+      </div>
+      <div class="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 bg-slate-50/50 dark:bg-slate-900/50">
+        <button onclick="closeModal('mistake-import-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800">取消</button>
+        <button onclick="processMistakeImport()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">校验并导入</button>
       </div>
     </div>
   </div>
@@ -644,7 +693,7 @@
     // 1. IndexedDB Persistence Layer
     // =========================================================
     const DB_NAME = 'UniQuizProDB';
-    const DB_STORES = ['questions', 'progress', 'meta', 'notes'];
+    const DB_STORES = ['questions', 'progress', 'meta', 'notes', 'mistakes'];
     let db = null;
 
     function openDB(version) {
@@ -668,6 +717,13 @@
             // keyPath: note id -> { id, subject, title, content, source, questionId, createdAt }
             const nStore = database.createObjectStore('notes', { keyPath: 'id' });
             nStore.createIndex('subject', 'subject', { unique: false });
+          }
+          if (!database.objectStoreNames.contains('mistakes')) {
+            // 导入错题（外部 .json）：keyPath = id
+            // { id, date, subject, chapter, type, difficulty, tags, question, options, answer, hint, explanation, note, mastered }
+            const mStore = database.createObjectStore('mistakes', { keyPath: 'id' });
+            mStore.createIndex('subject', 'subject', { unique: false });
+            mStore.createIndex('date', 'date', { unique: false });
           }
         };
         req.onsuccess = () => resolve(req.result);
@@ -727,7 +783,7 @@
 
     // ---------- Sync-aware wrappers（全应用统一走这里）----------
     // 这些 store 需要与云端同步
-    const SYNCED_STORES = new Set(['questions', 'progress', 'meta', 'notes']);
+    const SYNCED_STORES = new Set(['questions', 'progress', 'meta', 'notes', 'mistakes']);
     const keyPathOf = (storeName) => (storeName === 'meta' ? 'key' : 'id');
 
     // 读取：自动过滤「删除墓碑」，调用方无感
@@ -837,19 +893,21 @@
       return activeCloud;
     }
 
-    const CLOUD_TABLES = { questions: 'uq_questions', progress: 'uq_progress', meta: 'uq_meta', notes: 'uq_notes' };
+    const CLOUD_TABLES = { questions: 'uq_questions', progress: 'uq_progress', meta: 'uq_meta', notes: 'uq_notes', mistakes: 'uq_mistakes' };
     const ROW_FIELDS = {
       questions: ['id', 'subject', 'chapter', 'type', 'difficulty', 'tags', 'question', 'options', 'answer', 'hint', 'explanation'],
       progress: ['id', 'attempts', 'wrongCount', 'lastWrongAt', 'lastUserAnswer', 'mastered', 'bookmarked', 'note', 'lastCorrect'],
       meta: ['key', 'value'],
-      notes: ['id', 'subject', 'title', 'content', 'source', 'questionId', 'createdAt']
+      notes: ['id', 'subject', 'title', 'content', 'source', 'questionId', 'createdAt'],
+      mistakes: ['id', 'date', 'subject', 'chapter', 'type', 'difficulty', 'tags', 'question', 'options', 'answer', 'hint', 'explanation', 'note', 'attempts', 'wrongCount', 'lastWrongAt', 'lastUserAnswer', 'lastCorrect', 'mastered']
     };
     // 本地 camelCase 字段 → 云端 snake_case 列名
     const COL_MAP = {
       questions: {},
       progress: { wrongCount: 'wrong_count', lastWrongAt: 'last_wrong_at', lastUserAnswer: 'last_user_answer', lastCorrect: 'last_correct' },
       meta: {},
-      notes: { questionId: 'question_id', createdAt: 'created_at' }
+      notes: { questionId: 'question_id', createdAt: 'created_at' },
+      mistakes: { wrongCount: 'wrong_count', lastWrongAt: 'last_wrong_at', lastUserAnswer: 'last_user_answer', lastCorrect: 'last_correct' }
     };
 
     // 云端尚不存在某张表时（例如还没跑新版建表 SQL），只跳过该表，不影响其它表同步
@@ -875,7 +933,7 @@
     function warnMissingTable(store) {
       if (missingTableWarned) return;
       missingTableWarned = true;
-      const name = { questions: '题库', progress: '进度', meta: '课程结构', notes: '笔记本' }[store] || '部分数据';
+      const name = { questions: '题库', progress: '进度', meta: '课程结构', notes: '笔记本', mistakes: '导入错题' }[store] || '部分数据';
       showToast(`云端缺少「${name}」数据表，这部分暂只存本机；请重跑建表 SQL`, 'info');
     }
 
@@ -1528,7 +1586,7 @@
       const box = document.getElementById('sync-diag');
       if (!box) return;
       box.innerHTML = '<div class="text-xs text-slate-400">检测中…</div>';
-      const labels = { questions: '题库', progress: '进度 / 错题本', meta: '课程结构', notes: '笔记本' };
+      const labels = { questions: '题库', progress: '进度 / 错题本', meta: '课程结构', notes: '笔记本', mistakes: '导入错题' };
       const rows = [];
       for (const store of Object.keys(CLOUD_TABLES)) {
         // 统计口径：本地与云端都只数「有效数据」（不含删除墓碑），否则两边根本没法比。
@@ -1642,10 +1700,15 @@
     // 2. Global App State
     // =========================================================
     const state = {
-      view: 'dashboard', // 'dashboard' | 'wrongbook' | 'bank' | 'quiz'
+      view: 'dashboard', // 'dashboard' | 'collect' | 'practice' | 'bank' | 'notebook' | 'quiz'
       questions: [],
+      questionsMap: {},  // qid -> question（避免每次遍历 state.questions）
       progressMap: {},
       notes: [],
+      mistakes: [],      // 导入错题（外部 .json）
+      mistakesMap: {},   // mid -> mistake
+      mistakesTab: 'smart', // 收集错题内的 tab：smart | imported
+      practiceFilter: { smart: true, imported: true, subjects: null, datePreset: 'all', dateFrom: '', dateTo: '' },
       quizSnapshot: null, // 上次未做完的刷题快照（存 meta，跟随云端同步）
       theme: 'light',
       taxonomy: { subjects: [] }, // 用户自定义课程/章节结构
@@ -2130,10 +2193,15 @@
     // =========================================================
     async function loadAllData() {
       state.questions = await idbGetAll('questions');
+      state.questionsMap = {};
+      state.questions.forEach(q => { state.questionsMap[q.id] = q; });
       const progressList = await idbGetAll('progress');
       state.progressMap = {};
       progressList.forEach(p => { state.progressMap[p.id] = p; });
       state.notes = await idbGetAll('notes');
+      state.mistakes = await idbGetAll('mistakes');
+      state.mistakesMap = {};
+      state.mistakes.forEach(m => { state.mistakesMap[m.id] = m; });
       const sessionRec = await idbGetRaw('meta', 'quizSession');
       // 墓碑（deleted=true）里仍保留旧 value，必须一起判断
       state.quizSnapshot = (sessionRec && !sessionRec.deleted && sessionRec.value && Array.isArray(sessionRec.value.ids)) ? sessionRec.value : null;
@@ -2175,24 +2243,49 @@
       if (chapter && !s.chapters.includes(chapter)) s.chapters.push(chapter);
     }
 
-    function getProgress(qid) {
-      return state.progressMap[qid] || {
+    // 刷题会话里的题目若来自「导入错题本」，带 _src='imported' 标记
+    function entrySrc(q) {
+      return q && q._src === 'imported' ? 'imported' : '';
+    }
+
+    function getProgress(qid, src) {
+      const blank = {
         id: qid, attempts: 0, wrongCount: 0, lastWrongAt: null,
         lastUserAnswer: null, mastered: false, bookmarked: false, note: '', lastCorrect: null
       };
+      if (src === 'imported') return { ...blank, ...(state.mistakesMap[qid] || {}) };
+      return state.progressMap[qid] || blank;
     }
 
-    async function saveProgress(p) {
+    async function saveProgress(p, src) {
+      if (src === 'imported') {
+        // 导入错题的作答独立记录在 mistakes 存储，与智能错题本互不干扰
+        state.mistakesMap[p.id] = p;
+        const arr = state.mistakes.find(x => x.id === p.id);
+        if (arr) Object.assign(arr, p);
+        await idbPut('mistakes', p);
+        updateWrongBadge();
+        return;
+      }
       state.progressMap[p.id] = p;
       await idbPut('progress', p);
       updateWrongBadge();
     }
 
-    function updateWrongBadge() {
-      const activeWrong = state.questions.filter(q => {
+    // 智能错题本：做题时自动收录（progress.wrongCount > 0 且未掌握）
+    function smartWrongItems() {
+      return state.questions.filter(q => {
         const p = state.progressMap[q.id];
         return p && p.wrongCount > 0 && !p.mastered;
-      }).length;
+      });
+    }
+    // 导入错题本：外部 .json 导入、未掌握的
+    function importedWrongItems() {
+      return state.mistakes.filter(m => !m.mastered);
+    }
+
+    function updateWrongBadge() {
+      const activeWrong = smartWrongItems().length + importedWrongItems().length;
       const badge = document.getElementById('nav-wrong-badge');
       if (activeWrong > 0) {
         badge.textContent = activeWrong;
@@ -2224,7 +2317,7 @@
 
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const active = btn.dataset.nav === view;
-        btn.className = `nav-btn w-full flex items-center ${(btn.dataset.nav === 'wrongbook' || btn.dataset.nav === 'notebook') ? 'justify-between' : 'gap-3'} px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ` +
+        btn.className = `nav-btn w-full flex items-center ${(btn.dataset.nav === 'collect' || btn.dataset.nav === 'notebook') ? 'justify-between' : 'gap-3'} px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ` +
           (active
             ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
             : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800');
@@ -2232,7 +2325,8 @@
 
       const titles = {
         dashboard: '总览仪表盘',
-        wrongbook: '智能错题本',
+        collect: '错题本 · 收集错题',
+        practice: '错题本 · 刷错题',
         bank: '题库与收藏夹',
         notebook: '笔记本',
         quiz: state.quiz.title || '沉浸式刷题'
@@ -2245,7 +2339,8 @@
       document.getElementById('main-content').style.overflowY = view === 'notebook' ? 'hidden' : '';
 
       if (view === 'dashboard') renderDashboard();
-      else if (view === 'wrongbook') renderWrongBook();
+      else if (view === 'collect') renderCollect();
+      else if (view === 'practice') renderPractice();
       else if (view === 'bank') renderBank();
       else if (view === 'notebook') renderNotebook();
       else if (view === 'quiz') renderQuizView();
@@ -2264,10 +2359,7 @@
       const totalAttempts = Object.values(state.progressMap).reduce((s, p) => s + (p.attempts || 0), 0);
       const totalWrongAttempts = Object.values(state.progressMap).reduce((s, p) => s + (p.wrongCount || 0), 0);
       const accuracy = totalAttempts > 0 ? Math.round(((totalAttempts - totalWrongAttempts) / totalAttempts) * 100) : 0;
-      const pendingWrong = state.questions.filter(q => {
-        const p = state.progressMap[q.id];
-        return p && p.wrongCount > 0 && !p.mastered;
-      }).length;
+      const pendingWrong = smartWrongItems().length + importedWrongItems().length;
 
       // Build tree from taxonomy (so empty courses/chapters are shown), then map questions in
       const tree = {};
@@ -2416,7 +2508,7 @@
               <div class="text-xs text-slate-500 dark:text-slate-400">综合正确率</div>
               <div class="text-2xl lg:text-3xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">${accuracy}%</div>
             </div>
-            <div onclick="navigate('wrongbook')" class="card-lift cursor-pointer bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-500/40 shadow-sm">
+            <div onclick="navigate('collect')" class="card-lift cursor-pointer bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-500/40 shadow-sm">
               <div class="text-xs text-slate-500 dark:text-slate-400">待攻克错题</div>
               <div class="text-2xl lg:text-3xl font-bold mt-1 text-rose-600 dark:text-rose-400">${pendingWrong}</div>
             </div>
@@ -2906,7 +2998,12 @@
       const s = state.quizSnapshot;
       if (!s || !Array.isArray(s.ids) || s.ids.length === 0) return null;
       const byId = new Map(state.questions.map(q => [q.id, q]));
-      const questions = s.ids.map(id => byId.get(id)).filter(Boolean);
+      const misById = new Map(state.mistakes.map(m => [m.id, m]));
+      const questions = s.ids.map(id => {
+        if (byId.has(id)) return byId.get(id);
+        if (misById.has(id)) return mistakeToQuizQuestion(misById.get(id));
+        return null;
+      }).filter(Boolean);
       if (questions.length === 0) return null;
       return {
         title: s.title,
@@ -2965,7 +3062,8 @@
     }
 
     async function recordAttempt(q, userAns, correct) {
-      const p = getProgress(q.id);
+      const src = entrySrc(q);
+      const p = getProgress(q.id, src);
       p.attempts = (p.attempts || 0) + 1;
       p.lastUserAnswer = userAns;
       p.lastCorrect = correct;
@@ -2974,14 +3072,14 @@
         p.lastWrongAt = new Date().toISOString();
         p.mastered = false;
       }
-      await saveProgress(p);
+      await saveProgress(p, src);
     }
 
     // ----------------- VIEW: Quiz View -----------------
     function renderQuizView() {
       const qz = state.quiz;
       const q = qz.questions[qz.index];
-      const p = getProgress(q.id);
+      const p = getProgress(q.id, entrySrc(q));
       const isSubmitted = !!qz.submitted[q.id];
       const userAns = qz.answers[q.id];
       const diffStars = '★'.repeat(q.difficulty || 1);
@@ -3138,7 +3236,7 @@
                 <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">${diffStars}</span>
                 ${(q.tags || []).map(t => `<span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">#${escapeHtml(t)}</span>`).join('')}
               </div>
-              <button onclick="toggleBookmark('${q.id}')" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 ${p.bookmarked ? 'text-amber-500' : 'text-slate-400'}" title="收藏题目">
+              <button onclick="toggleBookmark('${q.id}', '${entrySrc(q)}')" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 ${p.bookmarked ? 'text-amber-500' : 'text-slate-400'}" title="收藏题目">
                 <i data-lucide="star" class="w-5 h-5 ${p.bookmarked ? 'fill-amber-400' : ''}"></i>
               </button>
             </div>
@@ -3239,17 +3337,18 @@
 
     async function saveCurrentNote(val) {
       const q = state.quiz.questions[state.quiz.index];
-      const p = getProgress(q.id);
+      const src = entrySrc(q);
+      const p = getProgress(q.id, src);
       if (p.note === val) return;
       p.note = val;
-      await saveProgress(p);
+      await saveProgress(p, src);
       showToast('笔记已保存', 'success');
     }
 
-    async function toggleBookmark(qid) {
-      const p = getProgress(qid);
+    async function toggleBookmark(qid, src) {
+      const p = getProgress(qid, src);
       p.bookmarked = !p.bookmarked;
-      await saveProgress(p);
+      await saveProgress(p, src);
       showToast(p.bookmarked ? '已收藏' : '已取消收藏', 'info');
       if (state.view === 'quiz') renderQuizView();
       else if (state.view === 'bank') renderBank();
@@ -3262,14 +3361,54 @@
       renderQuizView();
     }
 
-    // ----------------- VIEW: Wrong Book -----------------
-    function renderWrongBook() {
+    // ----------------- VIEW: 错题本 · 收集错题 -----------------
+    function localISODate(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function renderCollect() {
       const main = document.getElementById('main-content');
+      const tab = state.mistakesTab || 'smart';
+      const tabBtn = (id, label) => `
+        <button onclick="switchMistakeTab('${id}')" class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${tab === id
+          ? 'bg-white dark:bg-slate-900 shadow-sm text-indigo-600 dark:text-indigo-400'
+          : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}">${label}</button>`;
+
+      main.innerHTML = `
+        <div class="max-w-4xl mx-auto space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/60 rounded-xl">
+              ${tabBtn('smart', `智能错题本 (${smartWrongItems().length})`)}
+              ${tabBtn('imported', `导入错题本 (${state.mistakes.length})`)}
+            </div>
+            <div class="text-[11px] text-slate-400">智能 = 做题自动收录；导入 = 外部 .json 文件</div>
+          </div>
+          <div id="collect-body"></div>
+        </div>
+      `;
+      renderCollectBody();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function switchMistakeTab(tab) {
+      state.mistakesTab = tab;
+      renderCollect();
+    }
+
+    function renderCollectBody() {
+      if ((state.mistakesTab || 'smart') === 'imported') renderImportedWrongBook();
+      else renderSmartWrongBook();
+    }
+
+    // ---- 智能错题本（做题自动收录） ----
+    function renderSmartWrongBook() {
+      const body = document.getElementById('collect-body');
+      if (!body) return;
       const filterStatus = document.getElementById('wb-status')?.value || 'active';
       const filterSubj = document.getElementById('wb-subject')?.value || 'all';
-      const subjects = [...new Set(state.questions.map(q => q.subject))];
+      const subjects = [...new Set(state.questions.map(q => q.subject).filter(Boolean))];
 
-      let items = state.questions.filter(q => {
+      const items = state.questions.filter(q => {
         const p = state.progressMap[q.id];
         if (!p || !p.wrongCount) return false;
         if (filterStatus === 'active' && p.mastered) return false;
@@ -3278,25 +3417,25 @@
         return true;
       }).sort((a, b) => (state.progressMap[b.id].wrongCount || 0) - (state.progressMap[a.id].wrongCount || 0));
 
-      const headerActions = document.getElementById('header-actions');
-      headerActions.innerHTML = items.length > 0
-        ? `<button onclick="practiceWrongItems()" class="px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white">重刷当前错题 (${items.length})</button>`
-        : '';
+      document.getElementById('header-actions').innerHTML = `
+        <button onclick="navigate('practice')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow-sm">
+          <i data-lucide="repeat-2" class="w-4 h-4"></i> 去刷错题
+        </button>`;
 
-      main.innerHTML = `
-        <div class="max-w-4xl mx-auto space-y-5">
-          <div class="flex flex-wrap gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-            <select id="wb-status" onchange="renderWrongBook()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm">
+      body.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <select id="wb-status" onchange="renderSmartWrongBook()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm">
               <option value="active" ${filterStatus === 'active' ? 'selected' : ''}>待攻克</option>
               <option value="mastered" ${filterStatus === 'mastered' ? 'selected' : ''}>已掌握</option>
               <option value="all" ${filterStatus === 'all' ? 'selected' : ''}>全部错题</option>
             </select>
-            <select id="wb-subject" onchange="renderWrongBook()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm">
+            <select id="wb-subject" onchange="renderSmartWrongBook()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm">
               <option value="all">全部科目</option>
               ${subjects.map(s => `<option value="${escapeHtml(s)}" ${filterSubj === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
             </select>
+            ${items.length > 0 ? `<button onclick="practiceWrongItems()" class="ml-auto px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white">重刷当前 (${items.length})</button>` : ''}
           </div>
-
           <div class="space-y-3">
             ${items.length === 0
               ? `<div class="text-center py-14 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-400">当前筛选下没有错题，保持很棒！</div>`
@@ -3323,7 +3462,89 @@
         </div>
       `;
       window._currentWrongItems = items;
-      enhanceRenderedContent(main);
+      enhanceRenderedContent(body);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ---- 导入错题本（外部 .json） ----
+    function mistakeCardHtml(m) {
+      return `
+        <div class="card-lift bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 font-semibold">${escapeHtml(m.date || '未标日期')}</span>
+              <span class="text-slate-500">${escapeHtml(m.subject || '未分类')}${m.chapter ? ' / ' + escapeHtml(m.chapter) : ''}</span>
+              ${m.mastered ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">已掌握</span>' : ''}
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-id="${escapeAttr(m.id)}" onclick="toggleMistakeMastered(this.dataset.id)" class="px-3 py-1 rounded-lg text-xs font-medium border ${m.mastered ? 'border-slate-300 text-slate-500' : 'border-emerald-500 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10'}">${m.mastered ? '移回待攻克' : '标记已掌握'}</button>
+              <button data-id="${escapeAttr(m.id)}" onclick="deleteMistake(this.dataset.id)" title="删除" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </div>
+          </div>
+          <div class="prose-content text-sm leading-relaxed">${renderRichText(m.question)}</div>
+          ${m.note ? `<div class="text-xs p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 prose-content leading-relaxed"><span class="font-semibold">错因：</span>${renderRichText(m.note)}</div>` : ''}
+        </div>`;
+    }
+
+    function renderImportedWrongBook() {
+      const body = document.getElementById('collect-body');
+      if (!body) return;
+      const filterStatus = document.getElementById('wb-imp-status')?.value || 'active';
+      const filterSubj = document.getElementById('wb-imp-subject')?.value || 'all';
+      const subjects = [...new Set(state.mistakes.map(m => m.subject || '未分类'))].sort();
+
+      const items = state.mistakes.filter(m => {
+        if (filterStatus === 'active' && m.mastered) return false;
+        if (filterStatus === 'mastered' && !m.mastered) return false;
+        if (filterSubj !== 'all' && (m.subject || '未分类') !== filterSubj) return false;
+        return true;
+      }).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+      document.getElementById('header-actions').innerHTML = `
+        ${items.length > 0 ? `<button onclick="practiceImportedItems()" class="px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white">重刷当前 (${items.length})</button>` : ''}
+        <button onclick="openMistakeImportModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
+          <i data-lucide="file-plus-2" class="w-4 h-4"></i> 导入错题 .json
+        </button>`;
+
+      body.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <select id="wb-imp-status" onchange="renderImportedWrongBook()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm">
+              <option value="active" ${filterStatus === 'active' ? 'selected' : ''}>待攻克</option>
+              <option value="mastered" ${filterStatus === 'mastered' ? 'selected' : ''}>已掌握</option>
+              <option value="all" ${filterStatus === 'all' ? 'selected' : ''}>全部错题</option>
+            </select>
+            <select id="wb-imp-subject" onchange="renderImportedWrongBook()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm">
+              <option value="all">全部科目</option>
+              ${subjects.map(s => `<option value="${escapeHtml(s)}" ${filterSubj === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="space-y-3">
+            ${items.length === 0
+              ? `<div class="text-center py-14 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                   <i data-lucide="file-plus-2" class="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600 mb-3"></i>
+                   <p class="text-sm font-medium text-slate-600 dark:text-slate-300">还没有导入错题</p>
+                   <p class="text-xs text-slate-400 mt-1 mb-4 max-w-md mx-auto">导入外部 AI 生成的错题 .json（含日期、科目），即可在此查看，并在「刷错题」里按来源 / 科目 / 日期筛选</p>
+                   <button onclick="openMistakeImportModal()" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700">导入错题 .json</button>
+                 </div>`
+              : items.map(mistakeCardHtml).join('')
+            }
+          </div>
+        </div>
+      `;
+      window._currentImportedItems = items;
+      enhanceRenderedContent(body);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function mistakeToQuizQuestion(m) {
+      return {
+        id: m.id, type: m.type || 'single', difficulty: m.difficulty,
+        subject: m.subject, chapter: m.chapter,
+        question: m.question, options: m.options || [], answer: m.answer,
+        hint: m.hint, explanation: m.explanation,
+        _src: 'imported'
+      };
     }
 
     function practiceWrongItems() {
@@ -3331,12 +3552,322 @@
       startQuizSession('错题重刷', [...window._currentWrongItems], { prefill: false });
     }
 
+    function practiceImportedItems() {
+      if (!window._currentImportedItems || window._currentImportedItems.length === 0) return;
+      startQuizSession('导入错题重刷', window._currentImportedItems.map(mistakeToQuizQuestion), { prefill: false });
+    }
+
     async function toggleMastered(qid) {
       const p = getProgress(qid);
       p.mastered = !p.mastered;
       await saveProgress(p);
       showToast(p.mastered ? '已移出错题本' : '已移回待攻克', 'success');
-      renderWrongBook();
+      renderSmartWrongBook();
+    }
+
+    async function toggleMistakeMastered(id) {
+      const m = state.mistakesMap[id];
+      if (!m) return;
+      m.mastered = !m.mastered;
+      await idbPut('mistakes', m);
+      updateWrongBadge();
+      showToast(m.mastered ? '已标记为掌握' : '已移回待攻克', 'success');
+      if (state.view === 'collect') renderCollect(); else renderPractice();
+    }
+
+    async function deleteMistake(id) {
+      const m = state.mistakesMap[id];
+      if (!m) return;
+      const ok = await customConfirm('删除错题', '确定从「导入错题本」中删除这道错题吗？删除会同步到云端。');
+      if (!ok) return;
+      await idbDelete('mistakes', id);
+      await loadAllData();
+      updateWrongBadge();
+      showToast('已删除', 'success');
+      if (state.view === 'collect') renderCollect(); else renderPractice();
+    }
+
+    // ----------------- VIEW: 错题本 · 刷错题 -----------------
+    function allWrongSubjects() {
+      const set = new Set();
+      smartWrongItems().forEach(q => set.add(q.subject || '未分类'));
+      importedWrongItems().forEach(m => set.add(m.subject || '未分类'));
+      return [...set].sort();
+    }
+
+    function practiceDateRange() {
+      const f = state.practiceFilter;
+      const today = new Date();
+      const day = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return localISODate(d); };
+      if (f.datePreset === 'today') return { from: day(0), to: day(0) };
+      if (f.datePreset === '7d') return { from: day(-6), to: day(0) };
+      if (f.datePreset === '30d') return { from: day(-29), to: day(0) };
+      if (f.datePreset === 'custom') return { from: f.dateFrom || '', to: f.dateTo || '' };
+      return { from: '', to: '' };
+    }
+
+    // 合并两个来源，并按来源 / 科目 / 日期筛选
+    function practiceCandidates() {
+      const f = state.practiceFilter;
+      let items = [];
+      if (f.smart) {
+        smartWrongItems().forEach(q => {
+          const p = state.progressMap[q.id];
+          items.push({ ...q, _src: 'smart', _date: p && p.lastWrongAt ? String(p.lastWrongAt).slice(0, 10) : '' });
+        });
+      }
+      if (f.imported) {
+        importedWrongItems().forEach(m => {
+          items.push({ ...m, _src: 'imported', _date: (m.date || '').slice(0, 10) });
+        });
+      }
+      if (Array.isArray(f.subjects) && f.subjects.length) {
+        items = items.filter(it => f.subjects.includes(it.subject || '未分类'));
+      }
+      const { from, to } = practiceDateRange();
+      if (from || to) {
+        items = items.filter(it => {
+          if (!it._date) return false;
+          if (from && it._date < from) return false;
+          if (to && it._date > to) return false;
+          return true;
+        });
+      }
+      return items;
+    }
+
+    function renderPractice() {
+      const main = document.getElementById('main-content');
+      const f = state.practiceFilter;
+      const subjects = allWrongSubjects();
+      if (!Array.isArray(f.subjects)) f.subjects = [...subjects];
+      f.subjects = f.subjects.filter(s => subjects.includes(s));
+
+      const items = practiceCandidates();
+      const { from, to } = practiceDateRange();
+      const presets = [['all', '全部'], ['today', '今天'], ['7d', '近7天'], ['30d', '近30天'], ['custom', '自定义']];
+
+      document.getElementById('header-actions').innerHTML = `
+        <button onclick="startPractice()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs lg:text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow-sm">
+          <i data-lucide="play" class="w-4 h-4"></i> 开始刷错题 (${items.length})
+        </button>`;
+
+      main.innerHTML = `
+        <div class="max-w-4xl mx-auto space-y-5">
+          <div class="bg-white dark:bg-slate-900 p-4 lg:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div>
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">来源</div>
+              <div class="flex flex-wrap gap-2">
+                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${f.smart ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-500'}">
+                  <input type="checkbox" ${f.smart ? 'checked' : ''} onchange="togglePracticeSource('smart')" class="rounded text-indigo-600" />
+                  <span>来自智能错题本 (${smartWrongItems().length})</span>
+                </label>
+                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${f.imported ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-500'}">
+                  <input type="checkbox" ${f.imported ? 'checked' : ''} onchange="togglePracticeSource('imported')" class="rounded text-indigo-600" />
+                  <span>来自导入错题本 (${importedWrongItems().length})</span>
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">科目（勾选参与刷题的科目）</div>
+                <div class="flex items-center gap-2 text-[11px]">
+                  <button onclick="selectAllPracticeSubjects(true)" class="text-indigo-600 dark:text-indigo-400 hover:underline">全选</button>
+                  <button onclick="selectAllPracticeSubjects(false)" class="text-slate-400 hover:underline">全不选</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${subjects.length === 0
+                  ? '<span class="text-xs text-slate-400">暂无科目</span>'
+                  : subjects.map((s, i) => `
+                    <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${f.subjects.includes(s) ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-500'}">
+                      <input type="checkbox" ${f.subjects.includes(s) ? 'checked' : ''} onchange="togglePracticeSubjectIdx(${i})" class="rounded text-indigo-600" />
+                      <span>${escapeHtml(s)}</span>
+                    </label>`).join('')}
+              </div>
+            </div>
+
+            <div>
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">日期</div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${presets.map(([v, label]) => `<button onclick="setPracticeDatePreset('${v}')" class="px-3 py-1.5 rounded-lg text-xs font-medium border ${f.datePreset === v ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'}">${label}</button>`).join('')}
+                ${f.datePreset === 'custom' ? `
+                  <div class="flex items-center gap-2 ml-1">
+                    <input type="date" value="${escapeAttr(f.dateFrom || '')}" onchange="setPracticeRange('from', this.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs" />
+                    <span class="text-xs text-slate-400">至</span>
+                    <input type="date" value="${escapeAttr(f.dateTo || '')}" onchange="setPracticeRange('to', this.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-xs" />
+                  </div>` : ''}
+              </div>
+              ${f.datePreset !== 'all' ? `<div class="text-[11px] text-slate-400 mt-2">日期区间：${from || '不限'} ~ ${to || '不限'}（智能错题按最近一次做错时间，导入错题按错题日期）</div>` : ''}
+            </div>
+          </div>
+
+          <div class="text-xs text-slate-400">共匹配 ${items.length} 道错题</div>
+
+          <div class="space-y-3">
+            ${items.length === 0
+              ? `<div class="text-center py-14 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-400">当前筛选下没有错题</div>`
+              : items.slice(0, 200).map(practiceRowHtml).join('')}
+          </div>
+          ${items.length > 200 ? `<div class="text-[11px] text-slate-400 text-center">仅显示前 200 条，共 ${items.length} 条</div>` : ''}
+        </div>
+      `;
+      enhanceRenderedContent(main);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function practiceRowHtml(it) {
+      const srcBadge = it._src === 'imported'
+        ? `<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 font-semibold">导入</span>`
+        : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 font-semibold">智能</span>`;
+      return `
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-start gap-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs shrink-0 pt-0.5">
+            ${srcBadge}<span class="text-slate-400">${escapeHtml(it._date || '—')}</span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-[11px] text-slate-400 mb-1">${escapeHtml(it.subject || '未分类')}${it.chapter ? ' / ' + escapeHtml(it.chapter) : ''}</div>
+            <div class="prose-content text-sm leading-relaxed">${renderRichText(it.question)}</div>
+          </div>
+        </div>`;
+    }
+
+    function togglePracticeSource(key) {
+      state.practiceFilter[key] = !state.practiceFilter[key];
+      renderPractice();
+    }
+
+    function togglePracticeSubjectIdx(i) {
+      const subjects = allWrongSubjects();
+      const s = subjects[i];
+      if (s === undefined) return;
+      const f = state.practiceFilter;
+      if (!Array.isArray(f.subjects)) f.subjects = [...subjects];
+      const idx = f.subjects.indexOf(s);
+      if (idx >= 0) f.subjects.splice(idx, 1); else f.subjects.push(s);
+      renderPractice();
+    }
+
+    function selectAllPracticeSubjects(all) {
+      state.practiceFilter.subjects = all ? allWrongSubjects() : [];
+      renderPractice();
+    }
+
+    function setPracticeDatePreset(p) {
+      state.practiceFilter.datePreset = p;
+      renderPractice();
+    }
+
+    function setPracticeRange(which, val) {
+      if (which === 'from') state.practiceFilter.dateFrom = val;
+      else state.practiceFilter.dateTo = val;
+      renderPractice();
+    }
+
+    function startPractice() {
+      const items = practiceCandidates();
+      if (items.length === 0) { showToast('当前筛选下没有错题可刷', 'info'); return; }
+      const qs = items.map(it => ({
+        id: it.id, type: it.type || 'single', difficulty: it.difficulty,
+        subject: it.subject, chapter: it.chapter,
+        question: it.question, options: it.options || [], answer: it.answer,
+        hint: it.hint, explanation: it.explanation,
+        _src: it._src
+      }));
+      startQuizSession('错题重刷', qs, { prefill: false });
+    }
+
+    // ----------------- 导入错题（外部 .json） -----------------
+    function normalizeMistakeDate(v) {
+      if (!v) return '';
+      const s = String(v).trim();
+      const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      const t = Date.parse(s);
+      return Number.isFinite(t) ? localISODate(new Date(t)) : '';
+    }
+
+    function openMistakeImportModal() {
+      const err = document.getElementById('mistake-import-error');
+      if (err) err.classList.add('hidden');
+      openModal('mistake-import-modal');
+    }
+
+    function handleMistakeFileSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('mistake-json-input').value = reader.result;
+        showToast('文件已加载，点击「校验并导入」', 'info');
+      };
+      reader.readAsText(file);
+    }
+
+    async function processMistakeImport() {
+      const errBox = document.getElementById('mistake-import-error');
+      errBox.classList.add('hidden');
+      let raw = document.getElementById('mistake-json-input').value.trim();
+      if (!raw) {
+        errBox.textContent = '请先选择文件或粘贴 JSON 文本。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (err) {
+        errBox.textContent = `JSON 语法错误：${err.message}\n\n常见原因：LaTeX 公式中的反斜杠未双写（例如应写 \\\\varepsilon），或末尾多了逗号。`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const list = Array.isArray(data.mistakes) ? data.mistakes
+        : (Array.isArray(data.questions) ? data.questions : null);
+      if (!list) {
+        errBox.textContent = 'Schema 校验失败：缺少 mistakes 数组。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const today = localISODate(new Date());
+      const seen = new Set();
+      let count = 0, skipped = 0;
+      for (let i = 0; i < list.length; i++) {
+        const src = list[i] || {};
+        if (!src.question) { skipped++; continue; }
+        let id = src.id ? String(src.id) : `mis-${Date.now().toString(36)}-${i}`;
+        if (seen.has(id)) id = `${id}-${i}`;
+        seen.add(id);
+        await idbPut('mistakes', {
+          id,
+          date: normalizeMistakeDate(src.date) || today,
+          subject: src.subject || '未分类',
+          chapter: src.chapter || '',
+          type: src.type || 'single',
+          difficulty: typeof src.difficulty === 'number' ? src.difficulty : undefined,
+          tags: Array.isArray(src.tags) ? src.tags : [],
+          question: src.question,
+          options: Array.isArray(src.options) ? src.options : [],
+          answer: src.answer,
+          hint: src.hint || '',
+          explanation: src.explanation || '',
+          note: src.note || '',
+          attempts: 0, wrongCount: 0, mastered: false
+        });
+        count++;
+      }
+
+      await loadAllData();
+      updateWrongBadge();
+      closeModal('mistake-import-modal');
+      document.getElementById('mistake-json-input').value = '';
+      state.mistakesTab = 'imported';
+      showToast(`成功导入 ${count} 道错题${skipped ? `，跳过 ${skipped} 条缺少题干的数据` : ''}`, count ? 'success' : 'info');
+      if (state.view === 'collect') renderCollect(); else navigate('collect');
     }
 
     // ----------------- VIEW: Question Bank & Favorites -----------------
@@ -3820,7 +4351,7 @@
     async function saveNoteToNotebook() {
       const q = state.quiz.questions[state.quiz.index];
       if (!q) return;
-      const p = getProgress(q.id);
+      const p = getProgress(q.id, entrySrc(q));
       const noteText = (p.note || '').trim();
       if (!noteText) { showToast('先在下方写点笔记内容，再存入笔记本', 'info'); return; }
       const derived = (q.question || '').replace(/[#*`>$\[\]()\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24) || '题目笔记';
@@ -3981,7 +4512,8 @@
         taxonomy: state.taxonomy,
         questions: await idbGetAll('questions'),
         progress: await idbGetAll('progress'),
-        notes: await idbGetAll('notes')
+        notes: await idbGetAll('notes'),
+        mistakes: await idbGetAll('mistakes')
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -4006,10 +4538,12 @@
           await idbClear('questions');
           await idbClear('progress');
           await idbClear('notes');
+          await idbClear('mistakes');
         }
         for (const q of data.questions) await idbPut('questions', q);
         for (const p of (data.progress || [])) await idbPut('progress', p);
         for (const n of (data.notes || [])) await idbPut('notes', n);
+        for (const m of (data.mistakes || [])) await idbPut('mistakes', m);
         if (mode === 'overwrite') {
           if (data.taxonomy && Array.isArray(data.taxonomy.subjects)) {
             await idbPut('meta', { key: 'taxonomy', value: data.taxonomy });
