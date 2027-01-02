@@ -176,8 +176,8 @@
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300">
 
-  <!-- App Container -->
-  <div id="app" class="flex h-screen overflow-hidden">
+  <!-- App Container（未登录时由门禁隐藏，见 showGate/hideGate） -->
+  <div id="app" style="display:none" class="flex h-screen overflow-hidden">
 
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-sm hidden lg:hidden" onclick="toggleSidebar(false)"></div>
@@ -245,8 +245,19 @@
             <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform duration-300 ease-[cubic-bezier(0.34,1.16,0.4,1)] translate-x-1 dark:translate-x-4"></span>
           </button>
         </div>
-        <button id="sync-status" onclick="openSyncSettings()" title="配置云端同步 / 输入同步码" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-medium text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-          <i data-lucide="cloud-off" class="w-3.5 h-3.5"></i><span>本地模式</span>
+        <div class="flex items-center gap-1.5">
+          <button id="sync-status" onclick="onSyncStatusClick()" title="同步状态（点击查看 / 重试）" class="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-[11px] font-medium text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <i data-lucide="cloud-off" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">未登录</span>
+          </button>
+          <button onclick="manualSync()" title="立即同步" class="shrink-0 p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          </button>
+          <button onclick="openSyncSettings()" title="同步设置与诊断" class="shrink-0 p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <button onclick="openSpaceExit()" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-medium text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>切换 / 退出空间</span>
         </button>
         <div class="text-[11px] text-center text-slate-400 dark:text-slate-500">
           IndexedDB 本地存储 · Schema v1.0
@@ -499,32 +510,30 @@
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-      <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-        给你的学习空间起一个<b>好记、别人猜不到</b>的名字（同步码）。在任何设备输入同一个名字，就能找回你的题库、进度与错题本；名字不同，数据互相独立。
-      </p>
-      <div class="space-y-3">
-        <label class="block">
-          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">同步码（你的学习空间名字）</span>
-          <input id="sync-code-input" type="text" autocomplete="off" spellcheck="false" placeholder="例如 xiaoming-2026-x7f3"
-            class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
-        </label>
-        <details class="text-xs">
-          <summary class="cursor-pointer text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 select-none">高级设置（项目地址 / 匿名 Key，一般不用改）</summary>
-          <div class="mt-3 space-y-3">
-            <label class="block">
-              <span class="text-xs font-medium text-slate-600 dark:text-slate-300">项目 URL</span>
-              <input id="sync-url-input" type="text" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co"
-                class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
-            </label>
-            <label class="block">
-              <span class="text-xs font-medium text-slate-600 dark:text-slate-300">匿名 Key（anon / publishable）</span>
-              <input id="sync-anon-input" type="text" autocomplete="off" spellcheck="false" placeholder="sb_publishable_..."
-                class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
-            </label>
-          </div>
-        </details>
+      <p id="sync-modal-status" class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed"></p>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="manualSync()" class="px-3 py-2 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">立即同步</button>
+        <button onclick="closeModal('sync-modal'); openSpaceExit();" class="px-3 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">切换 / 退出空间</button>
       </div>
-      <p id="sync-modal-status" class="text-xs text-slate-400 dark:text-slate-500"></p>
+
+      <details class="text-xs">
+        <summary class="cursor-pointer text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 select-none">使用自建服务器？（项目地址 / 匿名 Key）</summary>
+        <div class="mt-3 space-y-3">
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600 dark:text-slate-300">项目 URL</span>
+            <input id="sync-url-input" type="text" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co"
+              class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600 dark:text-slate-300">匿名 Key（anon / publishable）</span>
+            <input id="sync-anon-input" type="text" autocomplete="off" spellcheck="false" placeholder="sb_publishable_..."
+              class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+          </label>
+          <p class="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed">留空即使用内置服务器；只有你需要连到自己的 Supabase 项目时才填。</p>
+          <button onclick="saveServerOverride()" class="w-full px-3 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">保存服务器设置</button>
+        </div>
+      </details>
 
       <div class="border-t border-slate-200 dark:border-slate-800 pt-3">
         <button onclick="toggleSyncDiag()" class="w-full flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
@@ -534,12 +543,91 @@
         <div id="sync-diag" class="hidden mt-3"></div>
       </div>
 
-      <div class="flex items-center justify-between gap-2 pt-1">
-        <button onclick="clearSyncSettings()" class="px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">清除配置</button>
-        <div class="flex gap-2">
-          <button onclick="closeModal('sync-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">取消</button>
-          <button onclick="saveSyncSettings()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">保存并开始同步</button>
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="closeModal('sync-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 同步码登录门禁（未登录不可使用） ================= -->
+  <div id="uq-gate" class="fixed inset-0 z-[80] hidden items-center justify-center p-4 bg-slate-50 dark:bg-slate-950 overflow-y-auto">
+    <div class="w-full max-w-md my-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-7 space-y-5">
+      <div class="text-center space-y-2.5">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <i data-lucide="graduation-cap" class="w-6 h-6"></i>
         </div>
+        <h1 class="text-lg font-semibold tracking-tight">UniQuiz Pro · 开启你的学习空间</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">输入同步码即可进入。换设备、换浏览器，输入同一个同步码就能找回全部题库与进度。</p>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block">
+          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">同步码</span>
+          <div class="mt-1 flex gap-2">
+            <input id="gate-code-input" type="text" autocomplete="off" spellcheck="false" placeholder="例如 sunny-otter-4821"
+              oninput="gateOnInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();gateEnter();}"
+              class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+            <button type="button" onclick="gateRandomCode()" title="随机生成一个好记的同步码" class="shrink-0 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">随机生成</button>
+          </div>
+        </label>
+        <p id="gate-warn" class="hidden text-[11px] leading-relaxed text-amber-600 dark:text-amber-400"></p>
+      </div>
+
+      <button id="gate-enter-btn" onclick="gateEnter()" class="w-full px-4 py-3 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/25 transition-colors disabled:opacity-60 disabled:cursor-not-allowed">进入学习空间</button>
+      <p id="gate-status" class="hidden text-[11px] text-center leading-relaxed"></p>
+
+      <details class="text-[11px]">
+        <summary class="cursor-pointer text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 select-none">使用自建服务器？</summary>
+        <div class="mt-3 space-y-3">
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600 dark:text-slate-300">项目 URL</span>
+            <input id="gate-url-input" type="text" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co"
+              class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-slate-600 dark:text-slate-300">匿名 Key（anon / publishable）</span>
+            <input id="gate-anon-input" type="text" autocomplete="off" spellcheck="false" placeholder="sb_publishable_..."
+              class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+          </label>
+          <p class="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed">留空即使用内置服务器；只有你需要连到自己的 Supabase 项目时才填。</p>
+        </div>
+      </details>
+
+      <p class="text-[11px] text-center text-slate-400 dark:text-slate-500 leading-relaxed">无需注册账号，仅凭同步码在多设备间同步；数据仍支持随时导出 .json 备份。</p>
+    </div>
+
+    <!-- 新空间二次确认 -->
+    <div id="gate-confirm" class="fixed inset-0 z-[85] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+      <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+        <h3 class="text-base font-semibold flex items-center gap-2">
+          <i data-lucide="search-x" class="w-4 h-4 text-amber-500"></i>未找到这个同步码
+        </h3>
+        <p id="gate-confirm-msg" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed"></p>
+        <p class="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed">如果这个名字你之前用过，请优先「检查拼写」——多加一个空格或连字符，就会进到另一个空空间。</p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button onclick="gateConfirmBack()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">检查拼写</button>
+          <button onclick="gateConfirmCreate()" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white">确认创建</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 切换 / 退出学习空间 -->
+  <div id="space-modal" class="fixed inset-0 z-[75] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+      <h3 class="text-base font-semibold flex items-center gap-2">
+        <i data-lucide="log-out" class="w-4 h-4 text-indigo-500"></i>切换 / 退出学习空间
+      </h3>
+      <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+        当前空间：<span id="space-current" class="font-mono text-slate-800 dark:text-slate-100">—</span>
+      </p>
+      <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 cursor-pointer">
+        <input id="space-wipe" type="checkbox" class="mt-0.5 rounded text-rose-600 focus:ring-rose-500" />
+        <span class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">同时清空本机缓存数据（在公共电脑上退出时建议勾选；云端数据不受影响，凭同一个同步码仍可找回）</span>
+      </label>
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="closeModal('space-modal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">取消</button>
+        <button onclick="confirmSpaceExit()" class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white">退出空间</button>
       </div>
     </div>
   </div>
@@ -627,6 +715,16 @@
       });
     }
 
+    // 清空整张表（不写墓碑、不推云端）：切换/退出空间时用来丢弃上一个空间的本机残留
+    function idbClearRaw(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).clear();
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
     // ---------- Sync-aware wrappers（全应用统一走这里）----------
     // 这些 store 需要与云端同步
     const SYNCED_STORES = new Set(['questions', 'progress', 'meta', 'notes']);
@@ -667,18 +765,28 @@
     }
 
     // =========================================================
-    // 1b. Supabase 云端同步（无需登录 · 单用户自用）
+    // 1b. Supabase 云端同步（强制同步码 · 多人隔离）
     // =========================================================
-    // ↓↓↓ 默认配置：URL 与匿名 Key 属公开信息；同步码请勿写死在此（用 App 内「云端同步」输入）↓↓↓
-    const CLOUD_CONFIG = {
-      url: 'https://jwfboztxyihlqwnslkde.supabase.co',
-      anonKey: 'sb_publishable_4D2apP5DwDBIXZrVDCPWlQ_DlCntC9f',
-      syncKey: ''
-    };
-    // ↑↑↑ 未填写时网页会自动回退为「本地模式」，所有功能照常可用 ↑↑↑
+    // ↓↓↓ 内置默认云端配置：部署者填一次，普通用户无需填写任何 URL / Key ↓↓↓
+    const DEFAULT_SUPABASE_URL = 'https://jwfboztxyihlqwnslkde.supabase.co';
+    const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_4D2apP5DwDBIXZrVDCPWlQ_DlCntC9f';
 
-    // 运行时覆盖（输入同步码后写入 localStorage，优先级高于上面的默认值）
-    const LS_KEYS = { url: 'uq_cloud_url', anonKey: 'uq_cloud_anon', syncKey: 'uq_cloud_sync' };
+    // URL 与 anon key 属公开信息（浏览器可见），真正的门槛是「同步码」。
+    const CLOUD_CONFIG = {
+      url: DEFAULT_SUPABASE_URL,
+      anonKey: DEFAULT_SUPABASE_ANON_KEY,
+      syncCode: '', // 明文同步码：只留在本机，用于回显与自动登录
+      syncKey: ''   // SHA-256(同步码)：真正发往云端的空间主键（owner / x-sync-key）
+    };
+    // ↑↑↑ 未登录（没有同步码）时网页停在「同步码门禁」，不会进入主界面 ↑↑↑
+
+    // 运行时覆盖（登录后写入 localStorage，优先级高于上面的默认值）
+    const LS_KEYS = {
+      url: 'uq_cloud_url',
+      anonKey: 'uq_cloud_anon',
+      syncCode: 'uq_cloud_sync',
+      syncKey: 'uq_cloud_sync_hash'
+    };
 
     function loadCloudOverrides() {
       const o = {};
@@ -696,13 +804,35 @@
       return (u || '').trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
     }
 
+    // 同步码 → 云端主键：先做 SHA-256，避免明文同步码出现在网络请求与数据库里。
+    // 同一串同步码在任何设备上都会得到同一个哈希，因此能互相认到同一个空间。
+    async function sha256Hex(text) {
+      const raw = String(text);
+      try {
+        if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+          const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch (e) { /* 落到下面的兜底实现 */ }
+      // 兜底：环境不支持 WebCrypto（例如某些 http 页面）时用确定性字符串哈希，
+      // 保证同一台、不同台设备对同一输入都算出同一个值。
+      let h1 = 0x811c9dc5, h2 = 0x01000193;
+      for (let i = 0; i < raw.length; i++) {
+        const c = raw.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+        h2 = (Math.imul(h2 + c, 2654435761) >>> 0);
+      }
+      return ('f' + h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).padEnd(64, '0').slice(0, 64);
+    }
+
     let activeCloud = { ...CLOUD_CONFIG };
     function refreshActiveCloud() {
       const o = loadCloudOverrides();
       activeCloud = {
         url: normalizeCloudUrl(o.url || CLOUD_CONFIG.url),
         anonKey: o.anonKey || CLOUD_CONFIG.anonKey,
-        syncKey: o.syncKey || CLOUD_CONFIG.syncKey
+        syncCode: o.syncCode || '',
+        syncKey: o.syncKey || ''
       };
       return activeCloud;
     }
@@ -762,11 +892,10 @@
       const c = activeCloud;
       return /^https?:\/\//.test(c.url) && !c.url.includes('PASTE_') &&
         !!c.anonKey && c.anonKey.length > 20 && !c.anonKey.includes('PASTE_') &&
-        !!c.syncKey && !c.syncKey.includes('PASTE_');
+        !!c.syncKey;
     }
 
     function initCloud() {
-      refreshActiveCloud();
       if (!isCloudConfigured() || !window.supabase || !window.supabase.createClient) {
         cloudClient = null;
         cloudReady = false;
@@ -797,7 +926,7 @@
         const col = map[f] || f;
         row[col] = rec[f] === undefined ? null : rec[f];
       });
-      row.owner = activeCloud.syncKey; // 多用户：标记这条数据属于哪个同步码（空间）
+      row.owner = activeCloud.syncKey; // 同步码的 SHA-256：标记这条数据属于哪个学习空间
       row.updated_at = rec.updated_at || new Date().toISOString();
       row.deleted = !!rec.deleted;
       return row;
@@ -812,20 +941,49 @@
       return rec;
     }
 
-    function setSyncState(next) {
-      syncState = next;
+    // 相对时间：刚刚 / X 分钟前 / X 小时前 / X 天前
+    function relativeTime(date) {
+      if (!date) return '';
+      const s = Math.floor((Date.now() - date.getTime()) / 1000);
+      if (s < 60) return '刚刚';
+      if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+      if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+      return Math.floor(s / 86400) + ' 天前';
+    }
+
+    // 侧边栏常驻同步状态指示器：🟢 已同步 / 🟡 同步中 / 🔴 同步失败
+    function renderSyncStatus() {
       const el = document.getElementById('sync-status');
       if (!el) return;
-      const map = {
-        local: ['cloud-off', '本地模式（未配置云端）', 'text-slate-400'],
-        syncing: ['refresh-cw', '同步中…', 'text-indigo-500'],
-        synced: ['cloud-check', lastSyncAt ? '已同步 ' + lastSyncAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已同步', 'text-emerald-500'],
-        offline: ['cloud-off', '离线，稍后自动重试', 'text-amber-500']
-      };
-      const [icon, text, cls] = map[next] || map.local;
-      el.className = `w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-medium ${cls} hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors`;
-      el.innerHTML = `<i data-lucide="${icon}" class="w-3.5 h-3.5"></i><span>${text}</span>`;
+      const online = navigator.onLine !== false;
+      let icon, text, cls, title;
+      if (!cloudReady) {
+        icon = 'log-in'; text = '未登录'; cls = 'text-slate-400'; title = '点击输入同步码进入学习空间';
+      } else if (syncState === 'syncing') {
+        icon = 'refresh-cw'; text = '同步中…'; cls = 'text-indigo-500'; title = '正在与云端同步';
+      } else if (syncState === 'offline') {
+        if (online) { icon = 'cloud-off'; text = '同步失败，点击重试'; cls = 'text-rose-500'; title = '点击立即重试'; }
+        else { icon = 'cloud-off'; text = '当前离线，联网后自动保存'; cls = 'text-amber-500'; title = '数据已存本机，联网后自动补传'; }
+      } else if (syncState === 'synced') {
+        icon = 'cloud-check'; text = lastSyncAt ? '已同步 · ' + relativeTime(lastSyncAt) : '已同步'; cls = 'text-emerald-500'; title = lastSyncAt ? '最后同步：' + lastSyncAt.toLocaleString('zh-CN') : '已同步';
+      } else {
+        icon = 'cloud'; text = '已连接云端'; cls = 'text-slate-400'; title = '已连接云端';
+      }
+      el.className = `flex-1 min-w-0 flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-[11px] font-medium ${cls} hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors`;
+      el.title = title;
+      el.innerHTML = `<i data-lucide="${icon}" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">${text}</span>`;
       if (window.lucide) lucide.createIcons();
+    }
+
+    function setSyncState(next) {
+      syncState = next;
+      renderSyncStatus();
+    }
+
+    function onSyncStatusClick() {
+      if (!cloudReady) { showGate(); return; }
+      if (syncState === 'offline') { manualSync(); return; }
+      openSyncSettings();
     }
 
     const storeSyncErrors = {};
@@ -849,7 +1007,8 @@
       pendingUpserts.set(`${store}:${rec[kp]}`, { store, rec });
       if (hold) return;
       if (flushTimer) clearTimeout(flushTimer);
-      flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 600);
+      // 3~5 秒防抖：连续答题 / 改笔记不会每次都打云端，攒一小会儿再一起推
+      flushTimer = setTimeout(() => { flushTimer = null; flushNow(); }, 4000);
     }
 
     async function fetchAllCloudRows(store) {
@@ -1024,8 +1183,10 @@
     }
 
     async function manualSync() {
-      if (!cloudReady) {
-        openSyncSettings();
+      if (!cloudReady) { showGate(); return; }
+      if (navigator.onLine === false) {
+        setSyncState('offline');
+        showToast('当前离线，联网后会自动保存', 'info');
         return;
       }
       setSyncState('syncing');
@@ -1035,57 +1196,321 @@
       if (state.view !== 'quiz') navigate(state.view);
       if (syncDiagOpen) runSyncDiagnostics();
       if (syncState === 'synced') showToast('已与云端同步', 'success');
+      else if (syncState !== 'syncing') showToast('同步失败，请检查网络后重试', 'error');
     }
 
-    // ------- 同步设置弹窗：运行时输入同步码 -------
+    // ------- 同步设置弹窗：状态 / 诊断 / 服务器覆盖 -------
     function openSyncSettings() {
       refreshActiveCloud();
-      const fill = (id, val) => { const el = document.getElementById(id); if (el) el.value = (val && !val.includes('PASTE_')) ? val : ''; };
-      fill('sync-code-input', activeCloud.syncKey);
-      fill('sync-url-input', activeCloud.url);
-      fill('sync-anon-input', activeCloud.anonKey);
+      const urlEl = document.getElementById('sync-url-input');
+      const anonEl = document.getElementById('sync-anon-input');
+      // 只回显「用户自己填过」的地址与 Key；内置默认值不回显，保持界面干净
+      if (urlEl) urlEl.value = (activeCloud.url && activeCloud.url !== DEFAULT_SUPABASE_URL) ? activeCloud.url : '';
+      if (anonEl) anonEl.value = (activeCloud.anonKey && activeCloud.anonKey !== DEFAULT_SUPABASE_ANON_KEY) ? activeCloud.anonKey : '';
       const st = document.getElementById('sync-modal-status');
       if (st) {
-        st.textContent = cloudReady
-          ? '当前状态：已连接云端，会自动双向同步'
-          : '当前状态：本地模式（数据只存在本机；输入同一个同步码，即可在多设备间找回）';
+        const space = activeCloud.syncCode ? escapeHtml(maskSecret(activeCloud.syncCode)) : '未设置';
+        const stateLine = !cloudReady
+          ? '<span class="text-rose-500 font-medium">未登录</span>'
+          : (syncState === 'offline' ? '<span class="text-rose-500 font-medium">同步失败（会自动重试）</span>' : '<span class="text-emerald-500 font-medium">自动双向同步中</span>');
+        st.innerHTML = `当前学习空间：<span class="font-mono">${space}</span><br>状态：${stateLine}`;
       }
       openModal('sync-modal');
       if (syncDiagOpen) runSyncDiagnostics();
-      setTimeout(() => { const i = document.getElementById('sync-code-input'); if (i) i.focus(); }, 60);
     }
 
-    async function saveSyncSettings() {
-      const code = document.getElementById('sync-code-input').value.trim();
-      const url = document.getElementById('sync-url-input').value.trim();
-      const anon = document.getElementById('sync-anon-input').value.trim();
+    // 保存「自建服务器」覆盖项（默认服务器不需要填任何东西）
+    async function saveServerOverride() {
+      const url = (document.getElementById('sync-url-input')?.value || '').trim();
+      const anon = (document.getElementById('sync-anon-input')?.value || '').trim();
       try {
-        code ? localStorage.setItem(LS_KEYS.syncKey, code) : localStorage.removeItem(LS_KEYS.syncKey);
-        url ? localStorage.setItem(LS_KEYS.url, url) : localStorage.removeItem(LS_KEYS.url);
-        anon ? localStorage.setItem(LS_KEYS.anonKey, anon) : localStorage.removeItem(LS_KEYS.anonKey);
+        if (url) localStorage.setItem(LS_KEYS.url, url); else localStorage.removeItem(LS_KEYS.url);
+        if (anon) localStorage.setItem(LS_KEYS.anonKey, anon); else localStorage.removeItem(LS_KEYS.anonKey);
       } catch (e) { /* 忽略写入失败 */ }
+      refreshActiveCloud();
+      if (!initCloud()) { showToast('服务器地址 / Key 不完整，请检查后重试', 'error'); return; }
       closeModal('sync-modal');
-      if (!initCloud()) {
-        showToast('同步码 / 配置不完整，仍为本地模式', 'info');
+      await manualSync();
+      showToast('服务器设置已更新', 'success');
+    }
+
+    // =========================================================
+    // 1c. 同步码门禁（登录 / 空间切换）
+    // =========================================================
+    // 随机同步码词库：两个好记的单词 + 4 位数字，防撞车
+    const GATE_WORDS_A = ['sunny', 'brave', 'clever', 'quiet', 'lucky', 'happy', 'silver', 'cosmic',
+      'gentle', 'rapid', 'amber', 'vivid', 'noble', 'brisk', 'frosty', 'mellow'];
+    const GATE_WORDS_B = ['otter', 'panda', 'tiger', 'comet', 'maple', 'river', 'falcon', 'koala',
+      'pixel', 'cactus', 'harbor', 'meadow', 'orbit', 'pebble', 'raven', 'willow'];
+
+    let gateBusy = false;
+
+    function setInputValue(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    }
+
+    function gateRandomCode() {
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      const num = 1000 + Math.floor(Math.random() * 9000);
+      setInputValue('gate-code-input', `${pick(GATE_WORDS_A)}-${pick(GATE_WORDS_B)}-${num}`);
+      gateOnInput();
+      const i = document.getElementById('gate-code-input');
+      if (i) i.focus();
+    }
+
+    // 弱同步码提示：撞车意味着「看到别人的数据」，所以这里必须提醒
+    function gateCodeWeakness(code) {
+      if (!code) return '';
+      if (/^\d+$/.test(code)) return '纯数字的同步码很容易和别人撞车，建议加几个字母，或点「随机生成」。';
+      if (/^(.)\1+$/.test(code)) return '这个同步码太重复了，很容易被猜中，建议点「随机生成」。';
+      if (code.length < 6) return '同步码少于 6 位，很容易和别人撞车：一旦撞车，你会直接看到别人的数据。建议点「随机生成」。';
+      const weak = ['123456', '12345678', 'password', 'passwd', 'admin', 'test', 'abc123', 'qwerty',
+        '111111', '000000', '666666', '888888', 'uniquiz', 'sync', 'iloveyou'];
+      if (weak.includes(code.toLowerCase())) return '这是很常见的同步码，几乎一定会撞车，建议点「随机生成」。';
+      return '';
+    }
+
+    function gateOnInput() {
+      const code = (document.getElementById('gate-code-input')?.value || '').trim();
+      const warn = document.getElementById('gate-warn');
+      if (!warn) return;
+      const msg = gateCodeWeakness(code);
+      warn.textContent = msg;
+      warn.classList.toggle('hidden', !msg);
+    }
+
+    function setGateBusy(busy, text, tone) {
+      gateBusy = busy;
+      const btn = document.getElementById('gate-enter-btn');
+      const st = document.getElementById('gate-status');
+      if (btn) { btn.disabled = busy; btn.textContent = busy ? '处理中…' : '进入学习空间'; }
+      if (!st) return;
+      if (text) {
+        const color = tone === 'error' ? 'text-rose-600 dark:text-rose-400'
+          : tone === 'warn' ? 'text-amber-600 dark:text-amber-400'
+            : 'text-slate-500 dark:text-slate-400';
+        st.textContent = text;
+        st.className = `text-[11px] text-center leading-relaxed ${color}`;
+      } else {
+        st.textContent = '';
+        st.className = 'hidden text-[11px] text-center leading-relaxed';
+      }
+    }
+
+    function showGate() {
+      const app = document.getElementById('app');
+      if (app) app.style.display = 'none';
+      const gate = document.getElementById('uq-gate');
+      if (gate) { gate.classList.remove('hidden'); gate.classList.add('flex'); }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function hideGate() {
+      const gate = document.getElementById('uq-gate');
+      if (gate) { gate.classList.add('hidden'); gate.classList.remove('flex'); }
+      const confirmBox = document.getElementById('gate-confirm');
+      if (confirmBox) { confirmBox.classList.add('hidden'); confirmBox.classList.remove('flex'); }
+      const app = document.getElementById('app');
+      if (app) app.style.display = '';
+    }
+
+    // 清空本机同步数据（不写墓碑、不推云端）：以云端为唯一权威，避免跨空间串数据
+    async function wipeLocalSyncedData() {
+      let theme = null;
+      try { theme = await idbGetRaw('meta', 'theme'); } catch (e) { /* 忽略 */ }
+      for (const store of Object.keys(CLOUD_TABLES)) await idbClearRaw(store);
+      if (theme && !theme.deleted) { try { await idbPutRaw('meta', theme); } catch (e) { /* 忽略 */ } }
+      pendingUpserts.clear();
+      disabledStores.clear();
+      Object.keys(storeSyncErrors).forEach(k => delete storeSyncErrors[k]);
+    }
+
+    // 查询云端是否已存在该同步码的空间（只看题库表，够了）
+    async function probeSpaceExists() {
+      const res = await cloudClient.from(CLOUD_TABLES.questions).select('id').eq('deleted', false).limit(1);
+      if (res.error) throw res.error;
+      return (res.data || []).length > 0;
+    }
+
+    // 用同步码建立会话：明文只留本机，云端只看到 SHA-256
+    async function establishSession(code, { url, anon } = {}) {
+      const hash = await sha256Hex(code);
+      const prev = loadCloudOverrides();
+      activeCloud = {
+        url: normalizeCloudUrl(url || prev.url || DEFAULT_SUPABASE_URL),
+        anonKey: anon || prev.anonKey || DEFAULT_SUPABASE_ANON_KEY,
+        syncCode: code,
+        syncKey: hash
+      };
+      try {
+        localStorage.setItem(LS_KEYS.syncCode, code);
+        localStorage.setItem(LS_KEYS.syncKey, hash);
+        if (url) localStorage.setItem(LS_KEYS.url, url);
+        if (anon) localStorage.setItem(LS_KEYS.anonKey, anon);
+      } catch (e) { /* 隐私模式下忽略写入失败 */ }
+      return initCloud();
+    }
+
+    // 以云端为准进入空间：先清本机残留，再拉云端，再推本机未同步的改动
+    async function enterSpace({ creating }) {
+      await wipeLocalSyncedData();
+      if (creating) {
+        const existing = await idbGetAll('questions');
+        if (existing.length === 0) {
+          for (const ds of SAMPLE_DATASETS) {
+            for (const q of ds.questions) {
+              await idbPut('questions', { ...q, subject: ds.meta.subject, chapter: ds.meta.chapter });
+            }
+          }
+          await saveTaxonomy();
+        }
+      }
+      await cloudPull();
+      await loadAllData();
+      await flushNow();
+      hideGate();
+      setGateBusy(false);
+      navigate('dashboard');
+      showToast(creating ? '学习空间已创建' : '欢迎回来，已同步最新进度', 'success');
+    }
+
+    // 尝试用某个同步码进入，返回 'ok' | 'new' | 'config' | 'error'
+    async function tryEnterSpace(code, opts = {}) {
+      const ok = await establishSession(code, opts);
+      if (!ok) return { status: 'config' };
+      try {
+        const exists = await probeSpaceExists();
+        if (!exists) return { status: 'new' };
+      } catch (e) {
+        return { status: 'error', error: e };
+      }
+      await enterSpace({ creating: false });
+      return { status: 'ok' };
+    }
+
+    function gateEnterError(err) {
+      if (err && isMissingTableError(err)) {
+        setGateBusy(false, '云端还没有数据表：请先在 Supabase → SQL Editor 执行 supabase_setup.sql，再回来重试。', 'error');
+      } else {
+        setGateBusy(false, '无法连接云端：' + errorText(err) + '（请检查网络后重试）', 'error');
+      }
+    }
+
+    async function gateEnter() {
+      if (gateBusy) return;
+      const codeEl = document.getElementById('gate-code-input');
+      const code = (codeEl ? codeEl.value : '').trim();
+      if (!code) {
+        setGateBusy(false, '请先输入同步码', 'warn');
+        if (codeEl) codeEl.focus();
         return;
       }
-      setSyncState('syncing');
-      await cloudPull();
-      await flushNow();
-      await loadAllData();
-      if (state.view !== 'quiz') navigate(state.view);
-      if (syncDiagOpen) runSyncDiagnostics();
-      showToast(syncState === 'synced' ? '已连接并同步' : '已保存，联网后将自动同步', syncState === 'synced' ? 'success' : 'info');
+      const url = (document.getElementById('gate-url-input')?.value || '').trim();
+      const anon = (document.getElementById('gate-anon-input')?.value || '').trim();
+      setGateBusy(true, '正在检查云端数据…');
+      const r = await tryEnterSpace(code, { url, anon });
+      if (r.status === 'ok') return;
+      if (r.status === 'new') { setGateBusy(false); showGateConfirm(code); return; }
+      if (r.status === 'config') { setGateBusy(false, '云端配置不完整，请检查「使用自建服务器？」里的地址与 Key', 'error'); return; }
+      gateEnterError(r.error);
     }
 
-    function clearSyncSettings() {
-      try { Object.values(LS_KEYS).forEach(k => localStorage.removeItem(k)); } catch (e) { /* 忽略 */ }
+    function showGateConfirm(code) {
+      const box = document.getElementById('gate-confirm');
+      const msg = document.getElementById('gate-confirm-msg');
+      if (msg) {
+        msg.innerHTML = `未找到同步码 <span class="font-mono text-slate-800 dark:text-slate-100">${escapeHtml(code)}</span> 的数据，是否创建新的学习空间？`;
+      }
+      if (box) { box.classList.remove('hidden'); box.classList.add('flex'); }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function gateConfirmBack() {
+      const box = document.getElementById('gate-confirm');
+      if (box) { box.classList.add('hidden'); box.classList.remove('flex'); }
+      const i = document.getElementById('gate-code-input');
+      if (i) { i.focus(); i.select(); }
+    }
+
+    async function gateConfirmCreate() {
+      gateConfirmBack();
+      setGateBusy(true, '正在创建学习空间…');
+      await enterSpace({ creating: true });
+    }
+
+    // 启动时的门禁判定：已保存同步码 / URL 参数 ?sync=xxx → 自动登录，否则停在门禁
+    async function bootGate() {
+      refreshActiveCloud();
+      let urlCode = '';
+      try {
+        const u = new URL(location.href);
+        urlCode = (u.searchParams.get('sync') || '').trim();
+        if (urlCode) {
+          // 登录后把同步码从地址栏抹掉，避免留在浏览器历史里
+          u.searchParams.delete('sync');
+          history.replaceState(null, '', u.pathname + u.search + u.hash);
+        }
+      } catch (e) { /* 忽略 */ }
+
+      const auto = urlCode || activeCloud.syncCode;
+      setInputValue('gate-code-input', auto || '');
+      showGate();
+      gateOnInput();
+      if (!auto) return;
+
+      setGateBusy(true, '正在连接你的学习空间…');
+      const r = await tryEnterSpace(auto, {});
+      if (r.status === 'ok') return;
+      if (r.status === 'new') { setGateBusy(false); showGateConfirm(auto); return; }
+      if (r.status === 'config') { setGateBusy(false, '云端配置不完整，请检查后重试', 'error'); return; }
+      if (r.error && isMissingTableError(r.error)) {
+        setGateBusy(false, '云端还没有数据表：请先执行 supabase_setup.sql，或使用「自建服务器？」填入自己的项目。', 'error');
+      } else {
+        setGateBusy(false, '自动进入失败：' + errorText(r.error) + '（可检查同步码后手动重试）', 'warn');
+      }
+    }
+
+    // ------- 切换 / 退出空间 -------
+    function openSpaceExit() {
+      refreshActiveCloud();
+      const cur = document.getElementById('space-current');
+      if (cur) cur.textContent = activeCloud.syncCode ? maskSecret(activeCloud.syncCode) : '（未登录）';
+      const wipe = document.getElementById('space-wipe');
+      if (wipe) wipe.checked = false;
+      openModal('space-modal');
+    }
+
+    async function confirmSpaceExit() {
+      const wipe = document.getElementById('space-wipe');
+      const shouldWipe = !!(wipe && wipe.checked);
+      closeModal('space-modal');
+      // 退出前尽力把本机未推送的改动送上去，避免丢进度
+      try { await flushNow(); } catch (e) { /* 忽略 */ }
       cloudClient = null;
       cloudReady = false;
       pendingUpserts.clear();
+      try {
+        localStorage.removeItem(LS_KEYS.syncCode);
+        localStorage.removeItem(LS_KEYS.syncKey);
+      } catch (e) { /* 忽略 */ }
+      activeCloud = { url: activeCloud.url, anonKey: activeCloud.anonKey, syncCode: '', syncKey: '' };
+      if (shouldWipe) {
+        await wipeLocalSyncedData();
+        state.questions = [];
+        state.progressMap = {};
+        state.notes = [];
+        state.quizSnapshot = null;
+        await loadAllData();
+      }
       setSyncState('local');
-      closeModal('sync-modal');
-      showToast('已清除云端配置，回到本地模式', 'info');
+      setInputValue('gate-code-input', '');
+      setInputValue('gate-url-input', '');
+      setInputValue('gate-anon-input', '');
+      showGate();
+      gateOnInput();
+      setGateBusy(false);
+      showToast(shouldWipe ? '已退出并清空本机缓存' : '已退出当前学习空间', 'info');
     }
 
     // ------- 同步诊断：逐表对比「本地 / 云端」行数与状态 -------
@@ -1140,7 +1565,7 @@
 
       const stateText = cloudReady
         ? (syncState === 'offline' ? '离线（会自动重试）' : '已连接云端')
-        : '本地模式';
+        : '未登录';
       const stateCls = cloudReady ? (syncState === 'offline' ? 'text-amber-500' : 'text-emerald-500') : 'text-slate-400';
       const host = (activeCloud.url || '').replace(/^https?:\/\//, '') || '未配置';
 
@@ -1172,7 +1597,7 @@
           <div class="flex justify-between gap-2"><span>最后同步</span><span>${lastSyncAt ? lastSyncAt.toLocaleTimeString('zh-CN') : '—'}</span></div>
           <div class="flex justify-between gap-2"><span>待推送</span><span>${pendingUpserts.size} 条</span></div>
           <div class="flex justify-between gap-2"><span>项目地址</span><span class="truncate max-w-[11rem]" title="${escapeAttr(activeCloud.url || '')}">${escapeHtml(host)}</span></div>
-          <div class="flex justify-between gap-2"><span>同步码</span><span class="truncate max-w-[11rem]">${activeCloud.syncKey ? escapeHtml(maskSecret(activeCloud.syncKey)) : '未设置'}</span></div>
+          <div class="flex justify-between gap-2"><span>同步码</span><span class="truncate max-w-[11rem]">${activeCloud.syncCode ? escapeHtml(maskSecret(activeCloud.syncCode)) : '未设置'}</span></div>
         </div>
         <div class="flex items-center gap-2 mt-2.5">
           <button onclick="runSyncDiagnostics()" class="px-3 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">重新检测</button>
@@ -1190,7 +1615,18 @@
     }
 
 
-    window.addEventListener('online', () => { if (cloudReady) flushNow(); });
+    // 联网/断网兜底：断网不踢回门禁，允许继续用本机数据，联网后自动补传
+    window.addEventListener('online', () => {
+      if (!cloudReady) return;
+      showToast('已恢复联网，正在同步…', 'info');
+      setSyncState('syncing');
+      cloudPull();
+    });
+    window.addEventListener('offline', () => {
+      if (cloudReady) setSyncState('offline');
+    });
+    // 相对时间会过期，定时刷新一下状态文案
+    setInterval(() => { if (syncState === 'synced') renderSyncStatus(); }, 30000);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || !cloudReady) return;
       if (Date.now() - lastPullAt < 60000) return;
@@ -3622,40 +4058,15 @@
     window.addEventListener('DOMContentLoaded', async () => {
       await initDB();
 
-      // 初始化云端（未配置则自动进入本地模式）
-      initCloud();
-
       // Load saved theme
       const metas = await idbGetAll('meta');
       const savedTheme = metas.find(m => m.key === 'theme')?.value || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
       await applyTheme(savedTheme);
 
-      // 先从云端拉取合并（未配置则直接跳过）
-      await cloudPull();
+      renderSyncStatus();
 
-      // Seed built-in datasets only if both local and cloud are empty
-      const existing = await idbGetAll('questions');
-      if (existing.length === 0) {
-        for (const ds of SAMPLE_DATASETS) {
-          for (const q of ds.questions) {
-            await idbPut('questions', { ...q, subject: ds.meta.subject, chapter: ds.meta.chapter });
-          }
-        }
-      }
-
-      await loadAllData();
-      await flushNow();
-      navigate('dashboard');
-
-      // 首次使用引导：还没设置同步码时，主动弹出「云端同步」，让用户给自己的学习空间起个名字
-      if (!isCloudConfigured()) {
-        let prompted = false;
-        try { prompted = localStorage.getItem('uq_sync_prompted') === '1'; } catch (e) { /* 忽略 */ }
-        if (!prompted) {
-          try { localStorage.setItem('uq_sync_prompted', '1'); } catch (e) { /* 忽略 */ }
-          setTimeout(() => openSyncSettings(), 600);
-        }
-      }
+      // 同步码门禁：没有同步码就停在登录页；有（或来自 ?sync=xxx）则自动进入学习空间
+      await bootGate();
     });
   </script>
 </body>
